@@ -1,0 +1,130 @@
+#include "common.h"
+
+/* INIT_AUDIO is deliberately excluded: SDL_Init(VIDEO|AUDIO) blocks on hosts that
+   advertise an audio server but have no usable device. Call init_subsystem(INIT_AUDIO). */
+#define DEFAULT_INIT_FLAGS SDL_INIT_VIDEO
+
+static PyObject *
+sdl_py_init(PyObject *Py_UNUSED(self), PyObject *args)
+{
+    unsigned int flags = DEFAULT_INIT_FLAGS;
+    if (!PyArg_ParseTuple(args, "|I:init", &flags)) {
+        return NULL;
+    }
+    return sdl_check(SDL_Init((SDL_InitFlags)flags));
+}
+
+static PyObject *
+sdl_py_quit(PyObject *Py_UNUSED(self), PyObject *Py_UNUSED(ignored))
+{
+    /* Invalidates every handle created before this call: SDL_Quit() frees them. */
+    sdl_generation++;
+    SDL_Quit();
+    Py_RETURN_NONE;
+}
+
+static PyObject *
+sdl_py_init_subsystem(PyObject *Py_UNUSED(self), PyObject *args)
+{
+    unsigned int flags;
+    if (!PyArg_ParseTuple(args, "I:init_subsystem", &flags)) {
+        return NULL;
+    }
+    return sdl_check(SDL_InitSubSystem((SDL_InitFlags)flags));
+}
+
+static PyObject *
+sdl_py_quit_subsystem(PyObject *Py_UNUSED(self), PyObject *args)
+{
+    unsigned int flags;
+    if (!PyArg_ParseTuple(args, "I:quit_subsystem", &flags)) {
+        return NULL;
+    }
+    /* shortcut: quit_subsystem does not invalidate handles (a single generation counter
+       cannot model granular SDL teardown); upgrade to per-subsystem generations if needed. */
+    SDL_QuitSubSystem((SDL_InitFlags)flags);
+    Py_RETURN_NONE;
+}
+
+static PyObject *
+sdl_py_was_init(PyObject *Py_UNUSED(self), PyObject *args)
+{
+    unsigned int flags = 0;
+    if (!PyArg_ParseTuple(args, "|I:was_init", &flags)) {
+        return NULL;
+    }
+    return PyLong_FromUnsignedLong((unsigned long)SDL_WasInit((SDL_InitFlags)flags));
+}
+
+static PyObject *
+sdl_py_get_version(PyObject *Py_UNUSED(self), PyObject *Py_UNUSED(ignored))
+{
+    int version = SDL_GetVersion();
+    return Py_BuildValue("(iii)",
+                         SDL_VERSIONNUM_MAJOR(version),
+                         SDL_VERSIONNUM_MINOR(version),
+                         SDL_VERSIONNUM_MICRO(version));
+}
+
+static PyObject *
+sdl_py_get_error(PyObject *Py_UNUSED(self), PyObject *Py_UNUSED(ignored))
+{
+    const char *err = SDL_GetError();
+    return PyUnicode_FromString(err ? err : "");
+}
+
+static PyObject *
+sdl_py_get_platform(PyObject *Py_UNUSED(self), PyObject *Py_UNUSED(ignored))
+{
+    const char *platform = SDL_GetPlatform();
+    return PyUnicode_FromString(platform ? platform : "");
+}
+
+static PyMethodDef init_methods[] = {
+    {"init", sdl_py_init, METH_VARARGS,
+     "init(flags=SDL_INIT_VIDEO) -> None\n\nInitialize SDL subsystems. Add audio, joystick or gamepad support with init_subsystem()."},
+    {"quit", sdl_py_quit, METH_NOARGS,
+     "quit() -> None\n\nShut down all initialized SDL subsystems."},
+    {"init_subsystem", sdl_py_init_subsystem, METH_VARARGS,
+     "init_subsystem(flags) -> None\n\nInitialize a specific set of SDL subsystems."},
+    {"quit_subsystem", sdl_py_quit_subsystem, METH_VARARGS,
+     "quit_subsystem(flags) -> None\n\nShut down a specific set of SDL subsystems."},
+    {"was_init", sdl_py_was_init, METH_VARARGS,
+     "was_init(flags=0) -> int\n\nReturn the flags of currently initialized subsystems."},
+    {"get_version", sdl_py_get_version, METH_NOARGS,
+     "get_version() -> tuple[int, int, int]\n\nReturn the linked SDL version as (major, minor, micro)."},
+    {"get_error", sdl_py_get_error, METH_NOARGS,
+     "get_error() -> str\n\nReturn the last SDL error message."},
+    {"get_platform", sdl_py_get_platform, METH_NOARGS,
+     "get_platform() -> str\n\nReturn the name of the platform SDL is running on."},
+    {NULL, NULL, 0, NULL}
+};
+
+#define ADD_INIT_CONSTANT(name, value)                                    \
+    do {                                                                  \
+        PyObject *obj = PyLong_FromUnsignedLong((unsigned long)(value));  \
+        if (obj == NULL) {                                                \
+            return -1;                                                    \
+        }                                                                 \
+        if (PyModule_AddObject(m, name, obj) < 0) {                       \
+            Py_DECREF(obj);                                               \
+            return -1;                                                    \
+        }                                                                 \
+    } while (0)
+
+int
+sdl_init_module(PyObject *m)
+{
+    if (PyModule_AddFunctions(m, init_methods) < 0) {
+        return -1;
+    }
+    ADD_INIT_CONSTANT("INIT_AUDIO", SDL_INIT_AUDIO);
+    ADD_INIT_CONSTANT("INIT_VIDEO", SDL_INIT_VIDEO);
+    ADD_INIT_CONSTANT("INIT_JOYSTICK", SDL_INIT_JOYSTICK);
+    ADD_INIT_CONSTANT("INIT_HAPTIC", SDL_INIT_HAPTIC);
+    ADD_INIT_CONSTANT("INIT_GAMEPAD", SDL_INIT_GAMEPAD);
+    ADD_INIT_CONSTANT("INIT_EVENTS", SDL_INIT_EVENTS);
+    ADD_INIT_CONSTANT("INIT_SENSOR", SDL_INIT_SENSOR);
+    ADD_INIT_CONSTANT("INIT_CAMERA", SDL_INIT_CAMERA);
+    return 0;
+}

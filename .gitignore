@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+*.egg
+dist/
+build/
+.venv*/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# C / CMake
+*.so
+*.o
+*.obj
+*.a
+CMakeCache.txt
+CMakeFiles/
+compile_commands.json
+CMakeUserPresets.json
+
+# Sphinx docs
+docs/_build/
+
+# AI assistants / tooling (local only)
+AGENTS.md
+CLAUDE.md
+*.local.md
+.agents/
+.opencode/
+.claude/
+graphify*
+
+# OS cruft
+.DS_Store
+Thumbs.db

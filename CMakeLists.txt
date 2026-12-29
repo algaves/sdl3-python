@@ -1,0 +1,79 @@
+cmake_minimum_required(VERSION 3.16)
+project(pysdl3 C)
+
+if(NOT PYTHON_EXECUTABLE)
+  set(PYTHON_EXECUTABLE python3)
+endif()
+if(NOT PYTHON_INCLUDE_DIR)
+  execute_process(
+    COMMAND "${PYTHON_EXECUTABLE}" -c "import sysconfig; print(sysconfig.get_path('include'))"
+    OUTPUT_VARIABLE PYTHON_INCLUDE_DIR
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+  )
+endif()
+if(NOT EXT_SUFFIX)
+  set(EXT_SUFFIX ".so")
+endif()
+
+execute_process(
+  COMMAND "${PYTHON_EXECUTABLE}" -c "import sys; print('%d.%d.%d' % sys.version_info[:3])"
+  OUTPUT_VARIABLE PYTHON_VERSION
+  OUTPUT_STRIP_TRAILING_WHITESPACE
+  RESULT_VARIABLE PYTHON_VERSION_RESULT
+)
+if(NOT PYTHON_VERSION_RESULT EQUAL 0)
+  message(FATAL_ERROR "Could not determine the running Python version")
+endif()
+
+if(EXISTS "${PYTHON_INCLUDE_DIR}/Python.h")
+  set(PYTHON_HEADER_DIR "${PYTHON_INCLUDE_DIR}")
+else()
+  # Keyed by interpreter version: a reused build dir must never pick up another
+  # Python's headers, which would silently mix an ABI with the wrong pyconfig.h.
+  set(PYTHON_HEADERS_ROOT "${CMAKE_BINARY_DIR}/python-headers")
+  set(PYTHON_ARCHIVE "${PYTHON_HEADERS_ROOT}/Python-${PYTHON_VERSION}.tgz")
+  set(PYTHON_HEADER_DIR "${PYTHON_HEADERS_ROOT}/Python-${PYTHON_VERSION}/Include")
+  if(NOT EXISTS "${PYTHON_HEADER_DIR}/Python.h")
+    file(MAKE_DIRECTORY "${PYTHON_HEADERS_ROOT}")
+    if(NOT EXISTS "${PYTHON_ARCHIVE}")
+      file(DOWNLOAD
+        "https://www.python.org/ftp/python/${PYTHON_VERSION}/Python-${PYTHON_VERSION}.tgz"
+        "${PYTHON_ARCHIVE}"
+        STATUS DOWNLOAD_STATUS
+      )
+      list(GET DOWNLOAD_STATUS 0 DOWNLOAD_CODE)
+      if(NOT DOWNLOAD_CODE EQUAL 0)
+        message(FATAL_ERROR "Failed to download Python headers: ${DOWNLOAD_STATUS}")
+      endif()
+    endif()
+    execute_process(
+      COMMAND "${CMAKE_COMMAND}" -E tar xzf "${PYTHON_ARCHIVE}" "Python-${PYTHON_VERSION}/Include"
+      WORKING_DIRECTORY "${PYTHON_HEADERS_ROOT}"
+      RESULT_VARIABLE EXTRACT_RESULT
+    )
+    if(NOT EXTRACT_RESULT EQUAL 0)
+      message(FATAL_ERROR "Failed to extract Python headers")
+    endif()
+    file(COPY "${PYTHON_INCLUDE_DIR}/pyconfig.h" DESTINATION "${PYTHON_HEADER_DIR}")
+  endif()
+endif()
+
+include(FetchContent)
+set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+set(SDL_STATIC ON CACHE BOOL "" FORCE)
+# SDL3 only applies PIC to its shared target; the static lib needs it too to link into a MODULE.
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(SDL_TOOLS OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(
+  SDL3
+  URL https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz
+)
+FetchContent_MakeAvailable(SDL3)
+
+file(GLOB SDL3_NATIVE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/native/*.c")
+add_library(_sdl3 MODULE ${SDL3_NATIVE_SOURCES})
+target_include_directories(_sdl3 PRIVATE "${PYTHON_HEADER_DIR}")
+target_link_libraries(_sdl3 PRIVATE SDL3::SDL3-static)
+set_target_properties(_sdl3 PROPERTIES PREFIX "" SUFFIX "${EXT_SUFFIX}")
