@@ -17,8 +17,8 @@ static const char PYSDL3_STATE_CAPSULE_NAME[] = "pysdl3.ModuleState";
 static void
 pysdl3_state_box_free(PyObject *capsule)
 {
-    PySdl3StateBox *box = (PySdl3StateBox *)PyCapsule_GetPointer(
-        capsule, PYSDL3_STATE_CAPSULE_NAME);
+    PySdl3StateBox *box =
+        (PySdl3StateBox *)PyCapsule_GetPointer(capsule, PYSDL3_STATE_CAPSULE_NAME);
     if (box) {
         Py_XDECREF(box->module);
         PyMem_Free(box);
@@ -92,15 +92,14 @@ pysdl3_state(PyObject *self)
        error a failed tp_init is about to propagate. A dict lookup touches no
        error state; the result is borrowed and the type keeps it alive. */
     PyTypeObject *type = Py_TYPE(self);
-    PyObject *capsule = (type->tp_dict)
-                            ? PyDict_GetItemString(type->tp_dict, "__pysdl3_state__")
-                            : NULL;
+    PyObject *capsule =
+        type->tp_dict ? PyDict_GetItemString(type->tp_dict, "__pysdl3_state__") : NULL;
     if (!capsule) {
         PyErr_SetString(PyExc_SystemError, "sdl3 module state is unavailable");
         return NULL;
     }
-    PySdl3StateBox *box = (PySdl3StateBox *)PyCapsule_GetPointer(
-        capsule, PYSDL3_STATE_CAPSULE_NAME);
+    PySdl3StateBox *box =
+        (PySdl3StateBox *)PyCapsule_GetPointer(capsule, PYSDL3_STATE_CAPSULE_NAME);
     if (!box) {
         PyErr_SetString(PyExc_SystemError, "sdl3 module state is unavailable");
         return NULL;

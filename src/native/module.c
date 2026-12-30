@@ -21,14 +21,9 @@ sdl3_exec(PyObject *m)
         return -1;
     }
 
-    if (sdl_init_module(m) < 0 ||
-        sdl_events_module(m) < 0 ||
-        sdl_video_module(m) < 0 ||
-        sdl_render_module(m) < 0 ||
-        sdl_audio_module(m) < 0 ||
-        sdl_joystick_module(m) < 0 ||
-        sdl_keyboard_module(m) < 0 ||
-        sdl_keycodes_module(m) < 0) {
+    if (sdl_init_module(m) < 0 || sdl_events_module(m) < 0 || sdl_video_module(m) < 0 ||
+        sdl_render_module(m) < 0 || sdl_audio_module(m) < 0 || sdl_joystick_module(m) < 0 ||
+        sdl_keyboard_module(m) < 0 || sdl_keycodes_module(m) < 0) {
         return -1;
     }
     return 0;
@@ -70,18 +65,18 @@ static struct PyModuleDef sdl3_module = {
     .m_size = sizeof(ModuleState),
     .m_clear = sdl3_clear,
     .m_free = sdl3_free,
-    .m_slots = (PyModuleDef_Slot[]){
+    .m_slots =
+        (PyModuleDef_Slot[]){
 #if PY_VERSION_HEX >= 0x030D0000
-        {Py_mod_gil, Py_MOD_GIL_NOT_USED},
+            {Py_mod_gil, Py_MOD_GIL_NOT_USED},
 #endif
 #if PY_VERSION_HEX >= 0x030C0000
-        /* SDL is process-global: init/quit from several interpreters would
+            /* SDL is process-global: init/quit from several interpreters would
            conflict, so reject subinterpreters instead of corrupting state. */
-        {Py_mod_multiple_interpreters, Py_MOD_MULTIPLE_INTERPRETERS_NOT_SUPPORTED},
+            {Py_mod_multiple_interpreters, Py_MOD_MULTIPLE_INTERPRETERS_NOT_SUPPORTED},
 #endif
-        {Py_mod_exec, sdl3_exec},
-        {0, NULL}
-    },
+            {Py_mod_exec, sdl3_exec},
+            {0, NULL}},
 };
 
 PyMODINIT_FUNC

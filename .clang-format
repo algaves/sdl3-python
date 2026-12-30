@@ -1,0 +1,39 @@
+# Formatting for the C sources under src/native/.
+#
+# Matches the existing hand-formatted style: LLVM-like (braces attached to
+# control flow, on their own line for functions), 4-space indent, and the
+# project-wide 100-column limit used by Ruff for the Python sources.
+---
+Language: Cpp
+BasedOnStyle: LLVM
+Standard: Latest
+IndentWidth: 4
+ColumnLimit: 100
+
+# CPython-style function definitions: return type on its own line, opening
+# brace on its own line; control-flow braces stay attached.
+AlwaysBreakAfterDefinitionReturnType: All
+BreakBeforeBraces: WebKit
+PenaltyReturnTypeOnItsOwnLine: 1000
+
+# Keep functions expanded (static inline shims in common.h, init functions).
+AllowShortFunctionsOnASingleLine: None
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+
+# PyObject_HEAD expands to a member declaration without a trailing
+# semicolon; listing it as a statement macro keeps struct definitions intact.
+StatementMacros: [PyObject_HEAD, PyObject_VAR_HEAD, PyObject_HEAD_EXTRA]
+
+# Existing sources keep their own include grouping (project header first,
+# then system headers); do not reshuffle or merge blocks.
+SortIncludes: Never
+IncludeBlocks: Preserve
+
+# Comments are part of the documented style; leave them alone.
+ReflowComments: false
+
+AlignConsecutiveMacros: Consecutive
+AlignConsecutiveAssignments: None
+AlignConsecutiveDeclarations: None
+AlignTrailingComments: true

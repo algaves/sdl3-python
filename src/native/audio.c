@@ -62,8 +62,8 @@ AudioDevice_init(PyObject *self_obj, PyObject *args, PyObject *kwds)
     int freq = 44100;
     int format = SDL_AUDIO_S16;
     int channels = 2;
-    if (!PyArg_ParseTupleAndKeywords(args, kwds, "|iii:AudioDevice", kwlist,
-                                     &freq, &format, &channels)) {
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "|iii:AudioDevice", kwlist, &freq, &format,
+                                     &channels)) {
         return -1;
     }
     AudioDeviceObject *self = (AudioDeviceObject *)self_obj;
@@ -76,8 +76,9 @@ AudioDevice_init(PyObject *self_obj, PyObject *args, PyObject *kwds)
 
     PYSDL3_LOCK(st);
     audio_close_locked(self, st);
-    SDL_AudioSpec desired = { (SDL_AudioFormat)format, channels, freq };
+    SDL_AudioSpec desired = {(SDL_AudioFormat)format, channels, freq};
     dev = SDL_OpenAudioDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &desired);
+    // NOLINTNEXTLINE(bugprone-branch-clone) - idiomatic SDL error handling
     if (dev == 0) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
         result = -1;
@@ -86,6 +87,7 @@ AudioDevice_init(PyObject *self_obj, PyObject *args, PyObject *kwds)
         result = -1;
     } else {
         stream = SDL_CreateAudioStream(&desired, &device_spec);
+        // NOLINTNEXTLINE(bugprone-branch-clone) - idiomatic SDL error handling
         if (!stream) {
             pysdl3_capture_error(errbuf, sizeof errbuf);
             result = -1;
@@ -127,7 +129,7 @@ AudioDevice_dealloc(PyObject *self_obj)
 }
 
 PyDoc_STRVAR(AudioDevice_queue_doc,
-    "queue(data: bytes-like) -> None\n\nQueue audio data for playback.");
+             "queue(data: bytes-like) -> None\n\nQueue audio data for playback.");
 
 static PyObject *
 AudioDevice_queue(PyObject *self_obj, PyObject *args)
@@ -181,7 +183,7 @@ AudioDevice_close(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
 }
 
 PyDoc_STRVAR(AudioDevice_enter_doc,
-    "__enter__() -> AudioDevice\n\nReturn self for use as a context manager.");
+             "__enter__() -> AudioDevice\n\nReturn self for use as a context manager.");
 
 static PyObject *
 AudioDevice_enter(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
@@ -201,7 +203,8 @@ AudioDevice_enter(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
     return Py_NewRef(self_obj);
 }
 
-PyDoc_STRVAR(AudioDevice_exit_doc,
+PyDoc_STRVAR(
+    AudioDevice_exit_doc,
     "__exit__(exc_type, exc_value, traceback) -> None\n\nClose the audio device on context exit.");
 
 static PyObject *
@@ -210,8 +213,7 @@ AudioDevice_exit(PyObject *self_obj, PyObject *Py_UNUSED(args))
     return AudioDevice_close(self_obj, NULL);
 }
 
-PyDoc_STRVAR(AudioDevice_frequency_doc,
-    "Sample frequency in Hz of the opened device (read-only).");
+PyDoc_STRVAR(AudioDevice_frequency_doc, "Sample frequency in Hz of the opened device (read-only).");
 
 static PyObject *
 AudioDevice_get_frequency(PyObject *self_obj, void *Py_UNUSED(closure))
@@ -235,8 +237,7 @@ AudioDevice_get_frequency(PyObject *self_obj, void *Py_UNUSED(closure))
     return PyLong_FromLong(value);
 }
 
-PyDoc_STRVAR(AudioDevice_format_doc,
-    "SDL audio format of the opened device (read-only).");
+PyDoc_STRVAR(AudioDevice_format_doc, "SDL audio format of the opened device (read-only).");
 
 static PyObject *
 AudioDevice_get_format(PyObject *self_obj, void *Py_UNUSED(closure))
@@ -260,8 +261,7 @@ AudioDevice_get_format(PyObject *self_obj, void *Py_UNUSED(closure))
     return PyLong_FromUnsignedLong(value);
 }
 
-PyDoc_STRVAR(AudioDevice_channels_doc,
-    "Number of channels of the opened device (read-only).");
+PyDoc_STRVAR(AudioDevice_channels_doc, "Number of channels of the opened device (read-only).");
 
 static PyObject *
 AudioDevice_get_channels(PyObject *self_obj, void *Py_UNUSED(closure))
@@ -290,15 +290,13 @@ static PyMethodDef AudioDevice_methods[] = {
     {"close", AudioDevice_close, METH_NOARGS, AudioDevice_close_doc},
     {"__enter__", AudioDevice_enter, METH_NOARGS, AudioDevice_enter_doc},
     {"__exit__", AudioDevice_exit, METH_VARARGS, AudioDevice_exit_doc},
-    {NULL, NULL, 0, NULL}
-};
+    {NULL, NULL, 0, NULL}};
 
 static PyGetSetDef AudioDevice_getset[] = {
     {"frequency", AudioDevice_get_frequency, NULL, AudioDevice_frequency_doc, NULL},
     {"format", AudioDevice_get_format, NULL, AudioDevice_format_doc, NULL},
     {"channels", AudioDevice_get_channels, NULL, AudioDevice_channels_doc, NULL},
-    {NULL, NULL, NULL, NULL, NULL}
-};
+    {NULL, NULL, NULL, NULL, NULL}};
 
 static PyType_Slot AudioDevice_slots[] = {
     {Py_tp_doc, (void *)"AudioDevice(freq: int = 44100, format: int = AUDIO_S16SYS, "
@@ -314,11 +312,7 @@ static PyType_Slot AudioDevice_slots[] = {
 };
 
 static PyType_Spec AudioDevice_spec = {
-    "sdl3.AudioDevice",
-    sizeof(AudioDeviceObject),
-    0,
-    Py_TPFLAGS_DEFAULT,
-    AudioDevice_slots,
+    "sdl3.AudioDevice", sizeof(AudioDeviceObject), 0, Py_TPFLAGS_DEFAULT, AudioDevice_slots,
 };
 
 static int
@@ -347,7 +341,10 @@ sdl_audio_module(PyObject *m)
     if (PyModule_AddObjectRef(m, "AudioDevice", st->t_audio_device) < 0) {
         return -1;
     }
-    struct { const char *name; SDL_AudioFormat format; } constants[] = {
+    struct {
+        const char *name;
+        SDL_AudioFormat format;
+    } constants[] = {
         {"SDL_AUDIO_UNKNOWN", SDL_AUDIO_UNKNOWN},
         {"SDL_AUDIO_U8", SDL_AUDIO_U8},
         {"SDL_AUDIO_S8", SDL_AUDIO_S8},

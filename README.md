@@ -22,6 +22,23 @@ make -C docs html   # with the venv active, so sphinx-build is on PATH
 make -C docs livehtml  # live-reload preview at http://127.0.0.1:8000
 ```
 
+## C code style
+
+The C sources under `src/native/` are formatted with clang-format and checked
+with clang-tidy; both read their configuration from `.clang-format` and
+`.clang-tidy` in the repository root:
+
+```sh
+clang-format -i src/native/*.c src/native/*.h
+clang-tidy -p . src/native/*.c   # -p reads build/cmake/compile_commands.json
+```
+
+CMake generates `compile_commands.json` on every configure (this repo sets
+`CMAKE_EXPORT_COMPILE_COMMANDS ON`); the repo-root `compile_commands.json`
+symlink lets clang-tidy and IDEs find it. Check additions or pruning are
+documented in `.clang-tidy` itself; targeted exceptions use
+`NOLINTNEXTLINE(...)` with a reason.
+
 ## Python version support
 
 `requires-python` is `>=3.8` — Python 3.8 is the last CPython with official

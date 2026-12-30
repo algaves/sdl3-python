@@ -107,9 +107,7 @@ sdl_py_get_version(PyObject *Py_UNUSED(self), PyObject *Py_UNUSED(ignored))
 {
     /* SDL_GetVersion reads a compile-time constant; no state or lock needed. */
     int version = SDL_GetVersion();
-    return Py_BuildValue("(iii)",
-                         SDL_VERSIONNUM_MAJOR(version),
-                         SDL_VERSIONNUM_MINOR(version),
+    return Py_BuildValue("(iii)", SDL_VERSIONNUM_MAJOR(version), SDL_VERSIONNUM_MINOR(version),
                          SDL_VERSIONNUM_MICRO(version));
 }
 
@@ -130,7 +128,8 @@ sdl_py_get_platform(PyObject *Py_UNUSED(self), PyObject *Py_UNUSED(ignored))
 
 static PyMethodDef init_methods[] = {
     {"init", sdl_py_init, METH_VARARGS,
-     "init(flags=SDL_INIT_VIDEO) -> None\n\nInitialize SDL subsystems. Add audio, joystick or gamepad support with init_subsystem()."},
+     "init(flags=SDL_INIT_VIDEO) -> None\n\nInitialize SDL subsystems. Add audio, joystick or "
+     "gamepad support with init_subsystem()."},
     {"quit", sdl_py_quit, METH_NOARGS,
      "quit() -> None\n\nShut down all initialized SDL subsystems."},
     {"init_subsystem", sdl_py_init_subsystem, METH_VARARGS,
@@ -140,24 +139,24 @@ static PyMethodDef init_methods[] = {
     {"was_init", sdl_py_was_init, METH_VARARGS,
      "was_init(flags=0) -> int\n\nReturn the flags of currently initialized subsystems."},
     {"get_version", sdl_py_get_version, METH_NOARGS,
-     "get_version() -> tuple[int, int, int]\n\nReturn the linked SDL version as (major, minor, micro)."},
+     "get_version() -> tuple[int, int, int]\n\nReturn the linked SDL version as (major, minor, "
+     "micro)."},
     {"get_error", sdl_py_get_error, METH_NOARGS,
      "get_error() -> str\n\nReturn the last SDL error message."},
     {"get_platform", sdl_py_get_platform, METH_NOARGS,
      "get_platform() -> str\n\nReturn the name of the platform SDL is running on."},
-    {NULL, NULL, 0, NULL}
-};
+    {NULL, NULL, 0, NULL}};
 
-#define ADD_INIT_CONSTANT(name, value)                                    \
-    do {                                                                  \
-        PyObject *obj = PyLong_FromUnsignedLong((unsigned long)(value));  \
-        if (obj == NULL) {                                                \
-            return -1;                                                    \
-        }                                                                 \
-        if (PyModule_AddObject(m, name, obj) < 0) {                       \
-            Py_DECREF(obj);                                               \
-            return -1;                                                    \
-        }                                                                 \
+#define ADD_INIT_CONSTANT(name, value)                                                             \
+    do {                                                                                           \
+        PyObject *obj = PyLong_FromUnsignedLong((unsigned long)(value));                           \
+        if (obj == NULL) {                                                                         \
+            return -1;                                                                             \
+        }                                                                                          \
+        if (PyModule_AddObject(m, name, obj) < 0) {                                                \
+            Py_DECREF(obj);                                                                        \
+            return -1;                                                                             \
+        }                                                                                          \
     } while (0)
 
 int

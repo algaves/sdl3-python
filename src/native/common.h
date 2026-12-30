@@ -11,8 +11,8 @@
    lives here, so a free-threaded interpreter can run without the GIL once
    Py_mod_gil declares support. */
 typedef struct {
-    PyThread_type_lock lock;   /* serializes SDL access and handle state */
-    unsigned long generation;  /* bumped by quit(); objects older than this are dead */
+    PyThread_type_lock lock;  /* serializes SDL access and handle state */
+    unsigned long generation; /* bumped by quit(); objects older than this are dead */
     PyObject *SdlError;
     PyObject *t_window;
     PyObject *t_renderer;
@@ -40,7 +40,7 @@ typedef struct {
  */
 #define PYSDL3_ERROR_BUFFER_SIZE 1024
 
-#define PYSDL3_LOCK(st) PyThread_acquire_lock((st)->lock, WAIT_LOCK)
+#define PYSDL3_LOCK(st)   PyThread_acquire_lock((st)->lock, WAIT_LOCK)
 #define PYSDL3_UNLOCK(st) PyThread_release_lock((st)->lock)
 
 /* Module state accessors; return NULL with an exception set on failure. */
@@ -71,10 +71,9 @@ typedef struct {
    failure sets *errmsg to a static message and *errkind to PYSDL3_ERR_TYPE
    (TypeError) or PYSDL3_ERR_VALUE (ValueError) — raise after unlocking.
    Shared with render.c. */
-#define PYSDL3_ERR_TYPE 0
+#define PYSDL3_ERR_TYPE  0
 #define PYSDL3_ERR_VALUE 1
-SDL_Window *pysdl3_window_ptr(ModuleState *st, PyObject *obj, const char **errmsg,
-                              int *errkind);
+SDL_Window *pysdl3_window_ptr(ModuleState *st, PyObject *obj, const char **errmsg, int *errkind);
 
 /* Per-subsystem registration functions; each stores heap types in the state. */
 int sdl_init_module(PyObject *m);

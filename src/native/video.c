@@ -49,10 +49,9 @@ parse_int_pair(PyObject *obj, int *a, int *b)
     return 0;
 }
 
-/* Must be called with st->lock held. *to_unref receives an owned reference
-   that the caller must Py_XDECREF after unlocking. */
+/* Must be called with st->lock held. */
 static void
-window_close_locked(WindowObject *self, ModuleState *st, PyObject **to_unref)
+window_close_locked(WindowObject *self, ModuleState *st)
 {
     if (self->win && self->gen == st->generation) {
         SDL_DestroyWindow(self->win);
@@ -82,15 +81,14 @@ Window_init(PyObject *self_obj, PyObject *args, PyObject *kwds)
     const char *title;
     int w, h;
     unsigned long long flags = 0;
-    if (!PyArg_ParseTupleAndKeywords(args, kwds, "sii|K:Window", kwlist,
-                                     &title, &w, &h, &flags)) {
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "sii|K:Window", kwlist, &title, &w, &h, &flags)) {
         return -1;
     }
     WindowObject *self = (WindowObject *)self_obj;
     int result = 0;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
-    window_close_locked(self, st, NULL);
+    window_close_locked(self, st);
     self->win = SDL_CreateWindow(title, w, h, (SDL_WindowFlags)flags);
     if (!self->win) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
@@ -111,7 +109,7 @@ Window_dealloc(PyObject *self_obj)
     ModuleState *st = pysdl3_state(self_obj);
     if (st) {
         PYSDL3_LOCK(st);
-        window_close_locked((WindowObject *)self_obj, st, NULL);
+        window_close_locked((WindowObject *)self_obj, st);
         PYSDL3_UNLOCK(st);
     }
     Py_TYPE(self_obj)->tp_free(self_obj);
@@ -185,7 +183,7 @@ Window_destroy(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
         return NULL;
     }
     PYSDL3_LOCK(st);
-    window_close_locked((WindowObject *)self_obj, st, NULL);
+    window_close_locked((WindowObject *)self_obj, st);
     PYSDL3_UNLOCK(st);
     Py_RETURN_NONE;
 }
@@ -198,7 +196,8 @@ Window_close(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
     return Window_destroy(self_obj, NULL);
 }
 
-PyDoc_STRVAR(Window_enter_doc, "__enter__() -> Window\n\nReturn self for use as a context manager.");
+PyDoc_STRVAR(Window_enter_doc,
+             "__enter__() -> Window\n\nReturn self for use as a context manager.");
 
 static PyObject *
 Window_enter(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
@@ -222,7 +221,9 @@ Window_enter(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
     return Py_NewRef(self_obj);
 }
 
-PyDoc_STRVAR(Window_exit_doc, "__exit__(exc_type, exc_value, traceback) -> None\n\nDestroy the window on context exit.");
+PyDoc_STRVAR(
+    Window_exit_doc,
+    "__exit__(exc_type, exc_value, traceback) -> None\n\nDestroy the window on context exit.");
 
 static PyObject *
 Window_exit(PyObject *self_obj, PyObject *Py_UNUSED(args))
@@ -499,15 +500,13 @@ Window_get_flags(PyObject *self_obj, void *Py_UNUSED(closure))
     return PyLong_FromUnsignedLongLong(flags);
 }
 
-static PyMethodDef Window_methods[] = {
-    {"show", Window_show, METH_NOARGS, Window_show_doc},
-    {"hide", Window_hide, METH_NOARGS, Window_hide_doc},
-    {"close", Window_close, METH_NOARGS, Window_close_doc},
-    {"destroy", Window_destroy, METH_NOARGS, Window_destroy_doc},
-    {"__enter__", Window_enter, METH_NOARGS, Window_enter_doc},
-    {"__exit__", Window_exit, METH_VARARGS, Window_exit_doc},
-    {NULL, NULL, 0, NULL}
-};
+static PyMethodDef Window_methods[] = {{"show", Window_show, METH_NOARGS, Window_show_doc},
+                                       {"hide", Window_hide, METH_NOARGS, Window_hide_doc},
+                                       {"close", Window_close, METH_NOARGS, Window_close_doc},
+                                       {"destroy", Window_destroy, METH_NOARGS, Window_destroy_doc},
+                                       {"__enter__", Window_enter, METH_NOARGS, Window_enter_doc},
+                                       {"__exit__", Window_exit, METH_VARARGS, Window_exit_doc},
+                                       {NULL, NULL, 0, NULL}};
 
 static PyGetSetDef Window_getset[] = {
     {"title", Window_get_title, Window_set_title, Window_title_doc, NULL},
@@ -515,8 +514,7 @@ static PyGetSetDef Window_getset[] = {
     {"position", Window_get_position, Window_set_position, Window_position_doc, NULL},
     {"id", Window_get_id, NULL, Window_id_doc, NULL},
     {"flags", Window_get_flags, NULL, Window_flags_doc, NULL},
-    {NULL, NULL, NULL, NULL, NULL}
-};
+    {NULL, NULL, NULL, NULL, NULL}};
 
 static PyType_Slot Window_slots[] = {
     {Py_tp_doc, (void *)"Window(title: str, width: int, height: int, flags: int = 0)\n\n"
@@ -531,11 +529,7 @@ static PyType_Slot Window_slots[] = {
 };
 
 static PyType_Spec Window_spec = {
-    "sdl3.Window",
-    sizeof(WindowObject),
-    0,
-    Py_TPFLAGS_DEFAULT,
-    Window_slots,
+    "sdl3.Window", sizeof(WindowObject), 0, Py_TPFLAGS_DEFAULT, Window_slots,
 };
 
 static int
@@ -564,7 +558,10 @@ sdl_video_module(PyObject *m)
     if (PyModule_AddObjectRef(m, "Window", st->t_window) < 0) {
         return -1;
     }
-    struct { const char *name; SDL_WindowFlags flag; } flags[] = {
+    struct {
+        const char *name;
+        SDL_WindowFlags flag;
+    } flags[] = {
         {"WINDOW_FULLSCREEN", SDL_WINDOW_FULLSCREEN},
         {"WINDOW_OPENGL", SDL_WINDOW_OPENGL},
         {"WINDOW_HIDDEN", SDL_WINDOW_HIDDEN},

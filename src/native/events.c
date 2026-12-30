@@ -43,8 +43,7 @@ is_jaxis_event(Uint32 t)
 static int
 is_jbutton_event(Uint32 t)
 {
-    return t == SDL_EVENT_JOYSTICK_BUTTON_DOWN ||
-           t == SDL_EVENT_JOYSTICK_BUTTON_UP;
+    return t == SDL_EVENT_JOYSTICK_BUTTON_DOWN || t == SDL_EVENT_JOYSTICK_BUTTON_UP;
 }
 
 static int
@@ -63,10 +62,14 @@ static long long
 event_window_id(const SDL_Event *ev)
 {
     Uint32 t = ev->type;
-    if (is_window_event(t)) return ev->window.windowID;
-    if (is_key_event(t)) return ev->key.windowID;
-    if (is_motion_event(t)) return ev->motion.windowID;
-    if (is_button_event(t)) return ev->button.windowID;
+    if (is_window_event(t))
+        return ev->window.windowID;
+    if (is_key_event(t))
+        return ev->key.windowID;
+    if (is_motion_event(t))
+        return ev->motion.windowID;
+    if (is_button_event(t))
+        return ev->button.windowID;
     return 0;
 }
 
@@ -91,24 +94,30 @@ event_mod(const SDL_Event *ev)
 static long long
 event_x(const SDL_Event *ev)
 {
-    if (is_motion_event(ev->type)) return (long long)ev->motion.x;
-    if (is_button_event(ev->type)) return (long long)ev->button.x;
+    if (is_motion_event(ev->type))
+        return (long long)ev->motion.x;
+    if (is_button_event(ev->type))
+        return (long long)ev->button.x;
     return 0;
 }
 
 static long long
 event_y(const SDL_Event *ev)
 {
-    if (is_motion_event(ev->type)) return (long long)ev->motion.y;
-    if (is_button_event(ev->type)) return (long long)ev->button.y;
+    if (is_motion_event(ev->type))
+        return (long long)ev->motion.y;
+    if (is_button_event(ev->type))
+        return (long long)ev->button.y;
     return 0;
 }
 
 static long long
 event_button(const SDL_Event *ev)
 {
-    if (is_button_event(ev->type)) return ev->button.button;
-    if (is_jbutton_event(ev->type)) return ev->jbutton.button;
+    if (is_button_event(ev->type))
+        return ev->button.button;
+    if (is_jbutton_event(ev->type))
+        return ev->jbutton.button;
     return 0;
 }
 
@@ -122,12 +131,18 @@ static long long
 event_which(const SDL_Event *ev)
 {
     Uint32 t = ev->type;
-    if (is_motion_event(t)) return ev->motion.which;
-    if (is_button_event(t)) return ev->button.which;
-    if (is_jaxis_event(t)) return ev->jaxis.which;
-    if (is_jbutton_event(t)) return ev->jbutton.which;
-    if (is_jdevice_event(t)) return ev->jdevice.which;
-    if (is_gdevice_event(t)) return ev->gdevice.which;
+    if (is_motion_event(t))
+        return ev->motion.which;
+    if (is_button_event(t))
+        return ev->button.which;
+    if (is_jaxis_event(t))
+        return ev->jaxis.which;
+    if (is_jbutton_event(t))
+        return ev->jbutton.which;
+    if (is_jdevice_event(t))
+        return ev->jdevice.which;
+    if (is_gdevice_event(t))
+        return ev->gdevice.which;
     return 0;
 }
 
@@ -146,17 +161,18 @@ event_value(const SDL_Event *ev)
 static long long
 event_state(const SDL_Event *ev)
 {
-    if (is_motion_event(ev->type)) return ev->motion.state;
-    if (is_jbutton_event(ev->type)) return ev->jbutton.down;
+    if (is_motion_event(ev->type))
+        return ev->motion.state;
+    if (is_jbutton_event(ev->type))
+        return ev->jbutton.down;
     return 0;
 }
 
-#define EVENT_GETTER(NAME, EXPR)                                             \
-    static PyObject *                                                        \
-    event_get_##NAME(PyObject *self, void *Py_UNUSED(closure))                          \
-    {                                                                        \
-        const SDL_Event *ev = &((SdlEventObject *)self)->event;              \
-        return PyLong_FromLongLong((long long)(EXPR));                       \
+#define EVENT_GETTER(NAME, EXPR)                                                                   \
+    static PyObject *event_get_##NAME(PyObject *self, void *Py_UNUSED(closure))                    \
+    {                                                                                              \
+        const SDL_Event *ev = &((SdlEventObject *)self)->event;                                    \
+        return PyLong_FromLongLong((long long)(EXPR));                                             \
     }
 
 EVENT_GETTER(type, ev->type)
@@ -196,9 +212,9 @@ static PyGetSetDef event_getset[] = {
     {"which", event_get_which, NULL, "Device instance ID, or 0.", NULL},
     {"axis", event_get_axis, NULL, "Joystick axis index, or 0.", NULL},
     {"value", event_get_value, NULL, "Joystick axis value, or 0.", NULL},
-    {"state", event_get_state, NULL, "Mouse button state or joystick button press state, or 0.", NULL},
-    {NULL, NULL, NULL, NULL, NULL}
-};
+    {"state", event_get_state, NULL, "Mouse button state or joystick button press state, or 0.",
+     NULL},
+    {NULL, NULL, NULL, NULL, NULL}};
 
 static PyObject *
 event_from_sdl(ModuleState *st, const SDL_Event *ev)
@@ -245,11 +261,8 @@ static PyType_Slot EventIterator_slots[] = {
 };
 
 static PyType_Spec EventIterator_spec = {
-    "sdl3._sdl3.EventIterator",
-    sizeof(EventIteratorObject),
-    0,
-    Py_TPFLAGS_DEFAULT,
-    EventIterator_slots,
+    "sdl3._sdl3.EventIterator", sizeof(EventIteratorObject), 0,
+    Py_TPFLAGS_DEFAULT,         EventIterator_slots,
 };
 
 static PyObject *
@@ -284,10 +297,10 @@ sdl_py_poll_event(PyObject *self, PyObject *Py_UNUSED(ignored))
 }
 
 PyDoc_STRVAR(sdl_poll_events_doc,
-    "poll_events() -> Iterator[Event]\n\n"
-    "Return an iterator that drains the event queue, yielding one Event per\n"
-    "iteration until no events are pending. Each iteration calls SDL_PollEvent,\n"
-    "so events pumped while iterating are picked up too.");
+             "poll_events() -> Iterator[Event]\n\n"
+             "Return an iterator that drains the event queue, yielding one Event per\n"
+             "iteration until no events are pending. Each iteration calls SDL_PollEvent,\n"
+             "so events pumped while iterating are picked up too.");
 
 static PyObject *
 sdl_py_poll_events(PyObject *self, PyObject *Py_UNUSED(ignored))
@@ -296,8 +309,8 @@ sdl_py_poll_events(PyObject *self, PyObject *Py_UNUSED(ignored))
     if (!st) {
         return NULL;
     }
-    EventIteratorObject *it = PyObject_New(EventIteratorObject,
-                                           (PyTypeObject *)st->t_event_iterator);
+    EventIteratorObject *it =
+        PyObject_New(EventIteratorObject, (PyTypeObject *)st->t_event_iterator);
     if (it == NULL) {
         return NULL;
     }
@@ -326,14 +339,16 @@ sdl_py_wait_event(PyObject *self, PyObject *args)
 
 static PyMethodDef events_methods[] = {
     {"pump_events", sdl_py_pump_events, METH_NOARGS,
-     "pump_events() -> None\n\nPoll the OS for pending events and place them on the SDL event queue."},
+     "pump_events() -> None\n\nPoll the OS for pending events and place them on the SDL event "
+     "queue."},
     {"poll_event", sdl_py_poll_event, METH_NOARGS,
-     "poll_event() -> Event | None\n\nReturn the next event from the queue, or None if none is pending."},
+     "poll_event() -> Event | None\n\nReturn the next event from the queue, or None if none is "
+     "pending."},
     {"poll_events", sdl_py_poll_events, METH_NOARGS, sdl_poll_events_doc},
     {"wait_event", sdl_py_wait_event, METH_VARARGS,
-     "wait_event(timeout_ms) -> Event | None\n\nWait up to timeout_ms milliseconds for an event (negative waits forever)."},
-    {NULL, NULL, 0, NULL}
-};
+     "wait_event(timeout_ms) -> Event | None\n\nWait up to timeout_ms milliseconds for an event "
+     "(negative waits forever)."},
+    {NULL, NULL, 0, NULL}};
 
 int
 sdl_events_module(PyObject *m)
@@ -342,18 +357,19 @@ sdl_events_module(PyObject *m)
     if (!st) {
         return -1;
     }
-    st->t_event = pysdl3_type_from_module(m, &(PyType_Spec){
-        "sdl3.Event",
-        sizeof(SdlEventObject),
-        0,
-        Py_TPFLAGS_DEFAULT,
-        (PyType_Slot[]){
-            {Py_tp_doc, (void *)"Event()\n\nAn immutable snapshot of an SDL_Event."},
-            {Py_tp_getset, event_getset},
-            {Py_tp_new, PyType_GenericNew},
-            {0, NULL},
-        },
-    });
+    st->t_event = pysdl3_type_from_module(
+        m, &(PyType_Spec){
+               "sdl3.Event",
+               sizeof(SdlEventObject),
+               0,
+               Py_TPFLAGS_DEFAULT,
+               (PyType_Slot[]){
+                   {Py_tp_doc, (void *)"Event()\n\nAn immutable snapshot of an SDL_Event."},
+                   {Py_tp_getset, event_getset},
+                   {Py_tp_new, PyType_GenericNew},
+                   {0, NULL},
+               },
+           });
     if (!st->t_event) {
         return -1;
     }

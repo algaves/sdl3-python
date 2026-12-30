@@ -2,10 +2,10 @@
 #include "common.h"
 
 PyDoc_STRVAR(get_keyboard_state_doc,
-    "get_keyboard_state() -> set[int]\n\n"
-    "Return the set of SDLK_* key codes for the keys currently held down.\n"
-    "Call pump_events() first so the state reflects the latest input. Key codes\n"
-    "match the values reported in key events (event.key).");
+             "get_keyboard_state() -> set[int]\n\n"
+             "Return the set of SDLK_* key codes for the keys currently held down.\n"
+             "Call pump_events() first so the state reflects the latest input. Key codes\n"
+             "match the values reported in key events (event.key).");
 
 static PyObject *
 sdl_py_get_keyboard_state(PyObject *self, PyObject *Py_UNUSED(ignored))
@@ -28,8 +28,7 @@ sdl_py_get_keyboard_state(PyObject *self, PyObject *Py_UNUSED(ignored))
             if (!state[scancode]) {
                 continue;
             }
-            SDL_Keycode key =
-                SDL_GetKeyFromScancode((SDL_Scancode)scancode, SDL_KMOD_NONE, true);
+            SDL_Keycode key = SDL_GetKeyFromScancode((SDL_Scancode)scancode, SDL_KMOD_NONE, true);
             if (key == SDLK_UNKNOWN) {
                 continue;
             }
@@ -58,8 +57,7 @@ sdl_py_get_keyboard_state(PyObject *self, PyObject *Py_UNUSED(ignored))
 
 static PyMethodDef keyboard_methods[] = {
     {"get_keyboard_state", sdl_py_get_keyboard_state, METH_NOARGS, get_keyboard_state_doc},
-    {NULL, NULL, 0, NULL}
-};
+    {NULL, NULL, 0, NULL}};
 
 int
 sdl_keyboard_module(PyObject *m)

@@ -1,0 +1,69 @@
+# Static analysis for the C sources under src/native/.
+#
+# The extension is plain C against the CPython C API and SDL3, so C++-only
+# suites (modernize-*) are not enabled; everything else starts broad and the
+# noisy, style-oriented checks are pruned below. Diagnostics outside our own
+# sources (Python.h, SDL3 headers) are filtered via HeaderFilterRegex.
+#
+# Pruned on purpose:
+#  - bugprone-signed-bitwise: the CPython C API uses signed integer
+#    constants in bitwise ops by design (METH_VARARGS | METH_KEYWORDS,
+#    Py_TPFLAGS_DEFAULT internals).
+#  - clang-analyzer-optin.core.EnumCastOutOfRange: Event scancode/keycode
+#    fields are arbitrary runtime ints by contract; SDL validates them.
+#  - clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling:
+#    all our snprintf/memset uses are size-bounded (and the suggested
+#    Annex-K replacements are not portable).
+#  - readability-trailing-comma: style preference, not a defect; the
+#    project style does not use trailing commas in initializers.
+#  - readability-suspicious-call-argument: parameter names of CPython C
+#    API functions trip the heuristic (e.g. PySet_Add(keys, item)).
+---
+Checks: >
+  bugprone-*,
+  clang-analyzer-*,
+  misc-*,
+  performance-*,
+  portability-*,
+  readability-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-narrowing-conversions,
+  -bugprone-reserved-identifier,
+  -bugprone-signed-bitwise,
+  -clang-analyzer-optin.core.EnumCastOutOfRange,
+  -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,
+  -misc-use-internal-linkage,
+  -misc-header-include-cycle,
+  -misc-include-cleaner,
+  -performance-unnecessary-value-param,
+  -portability-simd-intrinsics,
+  -readability-braces-around-statements,
+  -readability-convert-member-functions-to-static,
+  -readability-else-after-return,
+  -readability-function-cognitive-complexity,
+  -readability-function-size,
+  -readability-identifier-length,
+  -readability-identifier-naming,
+  -readability-implicit-bool-conversion,
+  -readability-isolate-declaration,
+  -readability-magic-numbers,
+  -readability-non-const-parameter,
+  -readability-suspicious-call-argument,
+  -readability-trailing-comma,
+  -readability-uppercase-literal-suffix,
+
+# Only report findings located in this repository's sources, not in the
+# CPython or SDL3 headers that get included.
+HeaderFilterRegex: 'src/native/.*\.h$'
+
+WarningsAsErrors: ''
+CheckOptions:
+  - key: readability-function-size.LineThreshold
+    value: '120'
+  - key: readability-function-size.StatementThreshold
+    value: '120'
+  - key: readability-function-size.NestingThreshold
+    value: '8'
+  - key: readability-function-size.ParameterThreshold
+    value: '6'

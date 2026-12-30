@@ -84,7 +84,7 @@ build_id_list(SDL_JoystickID *ids)
 }
 
 PyDoc_STRVAR(get_joysticks_doc,
-    "get_joysticks() -> list[int]\n\nReturn the instance IDs of connected joysticks.");
+             "get_joysticks() -> list[int]\n\nReturn the instance IDs of connected joysticks.");
 
 static PyObject *
 get_joysticks(PyObject *self, PyObject *Py_UNUSED(ignored))
@@ -108,7 +108,7 @@ get_joysticks(PyObject *self, PyObject *Py_UNUSED(ignored))
 }
 
 PyDoc_STRVAR(get_gamepads_doc,
-    "get_gamepads() -> list[int]\n\nReturn the instance IDs of connected gamepads.");
+             "get_gamepads() -> list[int]\n\nReturn the instance IDs of connected gamepads.");
 
 static PyObject *
 get_gamepads(PyObject *self, PyObject *Py_UNUSED(ignored))
@@ -134,8 +134,7 @@ get_gamepads(PyObject *self, PyObject *Py_UNUSED(ignored))
 static PyObject *
 DeviceSeq_new_view(ModuleState *st, PyObject *owner, ViewKind kind)
 {
-    DeviceSeqObject *view = PyObject_New(DeviceSeqObject,
-                                         (PyTypeObject *)st->t_device_sequence);
+    DeviceSeqObject *view = PyObject_New(DeviceSeqObject, (PyTypeObject *)st->t_device_sequence);
     if (!view) {
         return NULL;
     }
@@ -147,8 +146,8 @@ DeviceSeq_new_view(ModuleState *st, PyObject *owner, ViewKind kind)
 /* Must be called with st->lock held. Returns -1 with *errmsg (ValueError) or
    *sdl_failed (SdlError, captured into errbuf) on failure. */
 static Py_ssize_t
-device_seq_count(DeviceSeqObject *self, ModuleState *st, const char **errmsg,
-                 bool *sdl_failed, char *errbuf, size_t errbuf_size)
+device_seq_count(DeviceSeqObject *self, ModuleState *st, const char **errmsg, bool *sdl_failed,
+                 char *errbuf, size_t errbuf_size)
 {
     switch (self->kind) {
     case VIEW_JOY_AXES: {
@@ -193,8 +192,7 @@ device_seq_count(DeviceSeqObject *self, ModuleState *st, const char **errmsg,
 }
 
 static void
-device_seq_raise(ModuleState *st, const char *errmsg, bool sdl_failed,
-                 const char *errbuf)
+device_seq_raise(ModuleState *st, const char *errmsg, bool sdl_failed, const char *errbuf)
 {
     if (errmsg) {
         PyErr_SetString(PyExc_ValueError, errmsg);
@@ -240,8 +238,7 @@ DeviceSeq_item(PyObject *self_obj, Py_ssize_t index)
     int is_bool = 0;
     bool ok = true;
     PYSDL3_LOCK(st);
-    Py_ssize_t count = device_seq_count(self, st, &errmsg, &sdl_failed,
-                                        errbuf, sizeof errbuf);
+    Py_ssize_t count = device_seq_count(self, st, &errmsg, &sdl_failed, errbuf, sizeof errbuf);
     if (count < 0) {
         ok = false;
     } else {
@@ -254,12 +251,10 @@ DeviceSeq_item(PyObject *self_obj, Py_ssize_t index)
         } else {
             switch (self->kind) {
             case VIEW_JOY_AXES:
-                value = SDL_GetJoystickAxis(joystick_state(self->owner, st, &errmsg),
-                                            (int)index);
+                value = SDL_GetJoystickAxis(joystick_state(self->owner, st, &errmsg), (int)index);
                 break;
             case VIEW_JOY_BUTTONS:
-                value = SDL_GetJoystickButton(joystick_state(self->owner, st, &errmsg),
-                                              (int)index);
+                value = SDL_GetJoystickButton(joystick_state(self->owner, st, &errmsg), (int)index);
                 is_bool = 1;
                 break;
             case VIEW_PAD_AXES:
@@ -309,11 +304,7 @@ static PyType_Slot DeviceSeq_slots[] = {
 };
 
 static PyType_Spec DeviceSeq_spec = {
-    "sdl3._sdl3.DeviceSequence",
-    sizeof(DeviceSeqObject),
-    0,
-    Py_TPFLAGS_DEFAULT,
-    DeviceSeq_slots,
+    "sdl3._sdl3.DeviceSequence", sizeof(DeviceSeqObject), 0, Py_TPFLAGS_DEFAULT, DeviceSeq_slots,
 };
 
 static PyObject *
@@ -478,7 +469,7 @@ Joystick_get_num_buttons(PyObject *self_obj, void *Py_UNUSED(closure))
 }
 
 PyDoc_STRVAR(Joystick_get_axis_doc,
-    "get_axis(axis: int) -> int\n\nReturn the current value of an axis.");
+             "get_axis(axis: int) -> int\n\nReturn the current value of an axis.");
 
 static PyObject *
 Joystick_get_axis(PyObject *self_obj, PyObject *args)
@@ -521,7 +512,7 @@ Joystick_get_axis(PyObject *self_obj, PyObject *args)
 }
 
 PyDoc_STRVAR(Joystick_get_button_doc,
-    "get_button(button: int) -> bool\n\nReturn whether a button is pressed.");
+             "get_button(button: int) -> bool\n\nReturn whether a button is pressed.");
 
 static PyObject *
 Joystick_get_button(PyObject *self_obj, PyObject *args)
@@ -578,7 +569,7 @@ Joystick_close(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
 }
 
 PyDoc_STRVAR(Joystick_enter_doc,
-    "__enter__() -> Joystick\n\nReturn self for use as a context manager.");
+             "__enter__() -> Joystick\n\nReturn self for use as a context manager.");
 
 static PyObject *
 Joystick_enter(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
@@ -598,7 +589,8 @@ Joystick_enter(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
     return Py_NewRef(self_obj);
 }
 
-PyDoc_STRVAR(Joystick_exit_doc,
+PyDoc_STRVAR(
+    Joystick_exit_doc,
     "__exit__(exc_type, exc_value, traceback) -> None\n\nClose the joystick on context exit.");
 
 static PyObject *
@@ -653,8 +645,7 @@ static PyMethodDef Joystick_methods[] = {
     {"close", Joystick_close, METH_NOARGS, Joystick_close_doc},
     {"__enter__", Joystick_enter, METH_NOARGS, Joystick_enter_doc},
     {"__exit__", Joystick_exit, METH_VARARGS, Joystick_exit_doc},
-    {NULL, NULL, 0, NULL}
-};
+    {NULL, NULL, 0, NULL}};
 
 static PyGetSetDef Joystick_getset[] = {
     {"name", Joystick_get_name, NULL, Joystick_name_doc, NULL},
@@ -662,8 +653,7 @@ static PyGetSetDef Joystick_getset[] = {
     {"num_buttons", Joystick_get_num_buttons, NULL, Joystick_num_buttons_doc, NULL},
     {"axes", Joystick_get_axes, NULL, Joystick_axes_doc, NULL},
     {"buttons", Joystick_get_buttons, NULL, Joystick_buttons_doc, NULL},
-    {NULL, NULL, NULL, NULL, NULL}
-};
+    {NULL, NULL, NULL, NULL, NULL}};
 
 static PyType_Slot Joystick_slots[] = {
     {Py_tp_doc, (void *)"Joystick(instance_id: int)\n\n"
@@ -678,11 +668,7 @@ static PyType_Slot Joystick_slots[] = {
 };
 
 static PyType_Spec Joystick_spec = {
-    "sdl3.Joystick",
-    sizeof(JoystickObject),
-    0,
-    Py_TPFLAGS_DEFAULT,
-    Joystick_slots,
+    "sdl3.Joystick", sizeof(JoystickObject), 0, Py_TPFLAGS_DEFAULT, Joystick_slots,
 };
 
 static PyObject *
@@ -772,7 +758,7 @@ Gamepad_get_name(PyObject *self_obj, void *Py_UNUSED(closure))
 }
 
 PyDoc_STRVAR(Gamepad_get_axis_doc,
-    "get_axis(axis: int) -> int\n\nReturn the current value of a gamepad axis.");
+             "get_axis(axis: int) -> int\n\nReturn the current value of a gamepad axis.");
 
 static PyObject *
 Gamepad_get_axis(PyObject *self_obj, PyObject *args)
@@ -805,7 +791,7 @@ Gamepad_get_axis(PyObject *self_obj, PyObject *args)
 }
 
 PyDoc_STRVAR(Gamepad_get_button_doc,
-    "get_button(button: int) -> bool\n\nReturn whether a gamepad button is pressed.");
+             "get_button(button: int) -> bool\n\nReturn whether a gamepad button is pressed.");
 
 static PyObject *
 Gamepad_get_button(PyObject *self_obj, PyObject *args)
@@ -853,7 +839,7 @@ Gamepad_close(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
 }
 
 PyDoc_STRVAR(Gamepad_enter_doc,
-    "__enter__() -> Gamepad\n\nReturn self for use as a context manager.");
+             "__enter__() -> Gamepad\n\nReturn self for use as a context manager.");
 
 static PyObject *
 Gamepad_enter(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
@@ -873,7 +859,8 @@ Gamepad_enter(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
     return Py_NewRef(self_obj);
 }
 
-PyDoc_STRVAR(Gamepad_exit_doc,
+PyDoc_STRVAR(
+    Gamepad_exit_doc,
     "__exit__(exc_type, exc_value, traceback) -> None\n\nClose the gamepad on context exit.");
 
 static PyObject *
@@ -928,15 +915,13 @@ static PyMethodDef Gamepad_methods[] = {
     {"close", Gamepad_close, METH_NOARGS, Gamepad_close_doc},
     {"__enter__", Gamepad_enter, METH_NOARGS, Gamepad_enter_doc},
     {"__exit__", Gamepad_exit, METH_VARARGS, Gamepad_exit_doc},
-    {NULL, NULL, 0, NULL}
-};
+    {NULL, NULL, 0, NULL}};
 
 static PyGetSetDef Gamepad_getset[] = {
     {"name", Gamepad_get_name, NULL, Gamepad_name_doc, NULL},
     {"axes", Gamepad_get_axes, NULL, Gamepad_axes_doc, NULL},
     {"buttons", Gamepad_get_buttons, NULL, Gamepad_buttons_doc, NULL},
-    {NULL, NULL, NULL, NULL, NULL}
-};
+    {NULL, NULL, NULL, NULL, NULL}};
 
 static PyType_Slot Gamepad_slots[] = {
     {Py_tp_doc, (void *)"Gamepad(instance_id: int)\n\n"
@@ -951,18 +936,13 @@ static PyType_Slot Gamepad_slots[] = {
 };
 
 static PyType_Spec Gamepad_spec = {
-    "sdl3.Gamepad",
-    sizeof(GamepadObject),
-    0,
-    Py_TPFLAGS_DEFAULT,
-    Gamepad_slots,
+    "sdl3.Gamepad", sizeof(GamepadObject), 0, Py_TPFLAGS_DEFAULT, Gamepad_slots,
 };
 
 static PyMethodDef joystick_methods[] = {
     {"get_joysticks", get_joysticks, METH_NOARGS, get_joysticks_doc},
     {"get_gamepads", get_gamepads, METH_NOARGS, get_gamepads_doc},
-    {NULL, NULL, 0, NULL}
-};
+    {NULL, NULL, 0, NULL}};
 
 int
 sdl_joystick_module(PyObject *m)
