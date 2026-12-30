@@ -66,6 +66,9 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
 set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(SDL_TOOLS OFF CACHE BOOL "" FORCE)
+# libXss (screensaver inhibit) is not needed; SDL dlopens the lib at runtime
+# when available, so this only drops optional screensaver-inhibit support.
+set(SDL_X11_XSCRNSAVER OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(
   SDL3
   URL https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz

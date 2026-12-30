@@ -5,6 +5,11 @@ typedef struct {
     SDL_Event event;
 } SdlEventObject;
 
+/* Internal iterator type: drains the SDL event queue one event per __next__. */
+typedef struct {
+    PyObject_HEAD
+} EventIteratorObject;
+
 static int
 is_window_event(Uint32 t)
 {
@@ -168,14 +173,14 @@ EVENT_GETTER(axis, event_axis(ev))
 EVENT_GETTER(value, event_value(ev))
 EVENT_GETTER(state, event_state(ev))
 
+#undef EVENT_GETTER
+
 static PyObject *
 event_get_timestamp(PyObject *self, void *Py_UNUSED(closure))
 {
     const SDL_Event *ev = &((SdlEventObject *)self)->event;
     return PyLong_FromUnsignedLongLong((unsigned long long)ev->common.timestamp);
 }
-
-#undef EVENT_GETTER
 
 static PyGetSetDef event_getset[] = {
     {"type", event_get_type, NULL, "SDL event type.", NULL},
@@ -195,20 +200,10 @@ static PyGetSetDef event_getset[] = {
     {NULL, NULL, NULL, NULL, NULL}
 };
 
-static PyTypeObject EventType = {
-    PyVarObject_HEAD_INIT(NULL, 0)
-    .tp_name = "sdl3.Event",
-    .tp_basicsize = sizeof(SdlEventObject),
-    .tp_doc = "Event()\n\nAn immutable snapshot of an SDL_Event.",
-    .tp_flags = Py_TPFLAGS_DEFAULT,
-    .tp_getset = event_getset,
-    .tp_new = PyType_GenericNew,
-};
-
 static PyObject *
-event_from_sdl(const SDL_Event *ev)
+event_from_sdl(ModuleState *st, const SDL_Event *ev)
 {
-    SdlEventObject *obj = PyObject_New(SdlEventObject, &EventType);
+    SdlEventObject *obj = PyObject_New(SdlEventObject, (PyTypeObject *)st->t_event);
     if (obj == NULL) {
         return NULL;
     }
@@ -217,34 +212,116 @@ event_from_sdl(const SDL_Event *ev)
 }
 
 static PyObject *
-sdl_py_pump_events(PyObject *Py_UNUSED(self), PyObject *Py_UNUSED(ignored))
+event_iterator_iter(PyObject *self_obj)
 {
+    return Py_NewRef(self_obj);
+}
+
+static PyObject *
+event_iterator_next(PyObject *self_obj)
+{
+    /* Event queue operations are serialized by the module lock; the iterator
+       itself holds no SDL state. */
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    SDL_Event ev;
+    int got;
+    PYSDL3_LOCK(st);
+    got = SDL_PollEvent(&ev);
+    PYSDL3_UNLOCK(st);
+    if (!got) {
+        return NULL; /* StopIteration: queue is empty */
+    }
+    return event_from_sdl(st, &ev);
+}
+
+static PyType_Slot EventIterator_slots[] = {
+    {Py_tp_doc, (void *)"Iterator over the pending SDL events (internal)."},
+    {Py_tp_iter, event_iterator_iter},
+    {Py_tp_iternext, event_iterator_next},
+    {0, NULL},
+};
+
+static PyType_Spec EventIterator_spec = {
+    "sdl3._sdl3.EventIterator",
+    sizeof(EventIteratorObject),
+    0,
+    Py_TPFLAGS_DEFAULT,
+    EventIterator_slots,
+};
+
+static PyObject *
+sdl_py_pump_events(PyObject *self, PyObject *Py_UNUSED(ignored))
+{
+    ModuleState *st = pysdl3_state_from_module(self);
+    if (!st) {
+        return NULL;
+    }
+    PYSDL3_LOCK(st);
     SDL_PumpEvents();
+    PYSDL3_UNLOCK(st);
     Py_RETURN_NONE;
 }
 
 static PyObject *
-sdl_py_poll_event(PyObject *Py_UNUSED(self), PyObject *Py_UNUSED(ignored))
+sdl_py_poll_event(PyObject *self, PyObject *Py_UNUSED(ignored))
 {
+    ModuleState *st = pysdl3_state_from_module(self);
+    if (!st) {
+        return NULL;
+    }
     SDL_Event ev;
-    if (!SDL_PollEvent(&ev)) {
+    int got;
+    PYSDL3_LOCK(st);
+    got = SDL_PollEvent(&ev);
+    PYSDL3_UNLOCK(st);
+    if (!got) {
         Py_RETURN_NONE;
     }
-    return event_from_sdl(&ev);
+    return event_from_sdl(st, &ev);
+}
+
+PyDoc_STRVAR(sdl_poll_events_doc,
+    "poll_events() -> Iterator[Event]\n\n"
+    "Return an iterator that drains the event queue, yielding one Event per\n"
+    "iteration until no events are pending. Each iteration calls SDL_PollEvent,\n"
+    "so events pumped while iterating are picked up too.");
+
+static PyObject *
+sdl_py_poll_events(PyObject *self, PyObject *Py_UNUSED(ignored))
+{
+    ModuleState *st = pysdl3_state_from_module(self);
+    if (!st) {
+        return NULL;
+    }
+    EventIteratorObject *it = PyObject_New(EventIteratorObject,
+                                           (PyTypeObject *)st->t_event_iterator);
+    if (it == NULL) {
+        return NULL;
+    }
+    return (PyObject *)it;
 }
 
 static PyObject *
-sdl_py_wait_event(PyObject *Py_UNUSED(self), PyObject *args)
+sdl_py_wait_event(PyObject *self, PyObject *args)
 {
+    ModuleState *st = pysdl3_state_from_module(self);
+    if (!st) {
+        return NULL;
+    }
     Sint32 timeout_ms;
     SDL_Event ev;
     if (!PyArg_ParseTuple(args, "i:wait_event", &timeout_ms)) {
         return NULL;
     }
+    /* wait_event does not touch any handle, so it runs without the module
+       lock: a long (or infinite) wait must not block other threads. */
     if (!SDL_WaitEventTimeout(&ev, timeout_ms)) {
         Py_RETURN_NONE;
     }
-    return event_from_sdl(&ev);
+    return event_from_sdl(st, &ev);
 }
 
 static PyMethodDef events_methods[] = {
@@ -252,6 +329,7 @@ static PyMethodDef events_methods[] = {
      "pump_events() -> None\n\nPoll the OS for pending events and place them on the SDL event queue."},
     {"poll_event", sdl_py_poll_event, METH_NOARGS,
      "poll_event() -> Event | None\n\nReturn the next event from the queue, or None if none is pending."},
+    {"poll_events", sdl_py_poll_events, METH_NOARGS, sdl_poll_events_doc},
     {"wait_event", sdl_py_wait_event, METH_VARARGS,
      "wait_event(timeout_ms) -> Event | None\n\nWait up to timeout_ms milliseconds for an event (negative waits forever)."},
     {NULL, NULL, 0, NULL}
@@ -260,15 +338,33 @@ static PyMethodDef events_methods[] = {
 int
 sdl_events_module(PyObject *m)
 {
-    if (PyType_Ready(&EventType) < 0) {
+    ModuleState *st = pysdl3_state_from_module(m);
+    if (!st) {
+        return -1;
+    }
+    st->t_event = PyType_FromModuleAndSpec(m, &(PyType_Spec){
+        "sdl3.Event",
+        sizeof(SdlEventObject),
+        0,
+        Py_TPFLAGS_DEFAULT,
+        (PyType_Slot[]){
+            {Py_tp_doc, (void *)"Event()\n\nAn immutable snapshot of an SDL_Event."},
+            {Py_tp_getset, event_getset},
+            {Py_tp_new, PyType_GenericNew},
+            {0, NULL},
+        },
+    }, NULL);
+    if (!st->t_event) {
+        return -1;
+    }
+    if (PyModule_AddObjectRef(m, "Event", st->t_event) < 0) {
+        return -1;
+    }
+    st->t_event_iterator = PyType_FromModuleAndSpec(m, &EventIterator_spec, NULL);
+    if (!st->t_event_iterator) {
         return -1;
     }
     if (PyModule_AddFunctions(m, events_methods) < 0) {
-        return -1;
-    }
-    Py_INCREF(&EventType);
-    if (PyModule_AddObject(m, "Event", (PyObject *)&EventType) < 0) {
-        Py_DECREF(&EventType);
         return -1;
     }
 

@@ -39,6 +39,9 @@ def test_window() -> None:
         assert window.title == "renamed"
         window.size = (400, 300)
         assert window.size == (400, 300)
+        window.position = (10, 20)
+        sdl3.pump_events()
+        assert window.position == (10, 20)
         window.hide()
         window.show()
 
@@ -48,9 +51,11 @@ def test_renderer() -> None:
     window = sdl3.Window("renderer", 160, 120, sdl3.WINDOW_HIDDEN)
     try:
         with sdl3.Renderer(window) as renderer:
-            renderer.set_draw_color(255, 0, 0)
-            renderer.clear(0, 0, 0)
-            renderer.set_draw_color(0, 255, 0, 128)
+            renderer.draw_color = (255, 0, 0)
+            assert renderer.draw_color == (255, 0, 0, 255)
+            renderer.draw_color = (0, 255, 0, 128)
+            assert renderer.draw_color == (0, 255, 0, 128)
+            renderer.clear()
             renderer.fill_rect(10, 10, 20, 20)
             renderer.draw_rect(0, 0, 40, 40)
             renderer.present()
@@ -58,7 +63,42 @@ def test_renderer() -> None:
         window.destroy()
 
 
-def test_events() -> None:
+def test_renderer_clear_with_color() -> None:
+    sdl3.init(sdl3.INIT_VIDEO)
+    window = sdl3.Window("clear", 64, 64, sdl3.WINDOW_HIDDEN)
+    try:
+        renderer = sdl3.Renderer(window)
+        try:
+            renderer.clear(0, 0, 0)
+            assert renderer.draw_color == (0, 0, 0, 255)
+            renderer.clear(10, 20, 30, 40)
+            assert renderer.draw_color == (10, 20, 30, 40)
+        finally:
+            renderer.destroy()
+    finally:
+        window.destroy()
+
+
+def test_renderer_draw_color_validation() -> None:
+    sdl3.init(sdl3.INIT_VIDEO)
+    window = sdl3.Window("colors", 64, 64, sdl3.WINDOW_HIDDEN)
+    try:
+        with sdl3.Renderer(window) as renderer:
+            with pytest.raises(ValueError, match=r"range 0\.\.255"):
+                renderer.draw_color = (256, 0, 0)
+            with pytest.raises(ValueError, match=r"range 0\.\.255"):
+                renderer.draw_color = (-1, 0, 0)
+            with pytest.raises(ValueError, match="draw_color must have"):
+                renderer.draw_color = (0, 0)
+            with pytest.raises(ValueError, match="draw_color must have"):
+                renderer.draw_color = (1, 2, 3, 4, 5)
+            with pytest.raises(TypeError):
+                renderer.draw_color = "red"
+    finally:
+        window.destroy()
+
+
+def test_poll_event() -> None:
     sdl3.init(sdl3.INIT_EVENTS | sdl3.INIT_VIDEO)
     sdl3.pump_events()
     polled = sdl3.poll_event()
@@ -67,12 +107,35 @@ def test_events() -> None:
     assert waited is None or isinstance(waited, sdl3.Event)
 
 
+def test_poll_events_iterator() -> None:
+    sdl3.init(sdl3.INIT_EVENTS | sdl3.INIT_VIDEO)
+    sdl3.pump_events()
+    events = list(sdl3.poll_events())
+    assert all(isinstance(event, sdl3.Event) for event in events)
+    # Draining the queue leaves it empty: iterating again stops immediately.
+    assert list(sdl3.poll_events()) == []
+
+
+def test_get_keyboard_state() -> None:
+    sdl3.init(sdl3.INIT_EVENTS | sdl3.INIT_VIDEO)
+    sdl3.pump_events()
+    keys = sdl3.get_keyboard_state()
+    assert isinstance(keys, set)
+    assert all(isinstance(key, int) for key in keys)
+    # The dummy video driver never reports pressed keys.
+    assert sdl3.SDLK_ESCAPE not in keys
+
+
 def test_devices() -> None:
     sdl3.init(sdl3.INIT_AUDIO | sdl3.INIT_JOYSTICK | sdl3.INIT_GAMEPAD)
     assert isinstance(sdl3.get_joysticks(), list)
     assert isinstance(sdl3.get_gamepads(), list)
     with sdl3.AudioDevice() as audio:
         audio.queue(b"\x00" * 64)
+        assert isinstance(audio.frequency, int)
+        assert audio.frequency > 0
+        assert audio.format == sdl3.AUDIO_S16SYS
+        assert audio.channels >= 1
 
 
 def test_renderer_per_window() -> None:
@@ -93,6 +156,8 @@ def test_quit_invalidates_handles() -> None:
     sdl3.quit()
     with pytest.raises(ValueError, match="closed"):
         _ = window.size
+    with pytest.raises(ValueError, match="closed"):
+        window.position = (0, 0)
     del window  # dealloc must not touch SDL after quit()
 
 
@@ -104,6 +169,12 @@ def test_quit_invalidates_renderer_and_audio() -> None:
     sdl3.quit()
     with pytest.raises(ValueError, match="destroyed"):
         renderer.present()
+    with pytest.raises(ValueError, match="destroyed"):
+        _ = renderer.draw_color
+    with pytest.raises(ValueError, match="destroyed"):
+        renderer.draw_color = (0, 0, 0)
+    with pytest.raises(ValueError, match="closed"):
+        _ = audio.frequency
     with pytest.raises(ValueError, match="closed"):
         audio.queue(b"\x00\x00")
     del renderer, audio, window  # dealloc must not touch SDL after quit()
@@ -114,3 +185,12 @@ def test_sdl_error() -> None:
     with pytest.raises(sdl3.SdlError):
         sdl3.Joystick(999999)
     assert isinstance(sdl3.get_error(), str)
+
+
+def test_key_constants() -> None:
+    assert sdl3.SDLK_ESCAPE == 27
+    assert sdl3.SDLK_RETURN == 13
+    assert sdl3.SDLK_SPACE == 32
+    assert sdl3.SDLK_A == 97  # letter keys use uppercase names
+    assert sdl3.SDLK_F1 == 0x4000003A
+    assert sum(1 for name in dir(sdl3) if name.startswith("SDLK_")) >= 250

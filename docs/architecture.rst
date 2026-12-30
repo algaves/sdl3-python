@@ -17,6 +17,7 @@ Native sources live in ``src/native/``:
 * ``render.c`` — ``Renderer``
 * ``audio.c`` — ``AudioDevice``
 * ``joystick.c`` — ``Joystick``, ``Gamepad``, ``get_joysticks``, ``get_gamepads``
+* ``keycodes.c`` — the ``SDLK_*`` key code constants
 * ``module.c`` — module definition and type registration
 
 Errors
@@ -30,6 +31,18 @@ Typing
 
 ``src/sdl3/_sdl3.pyi`` holds manual type stubs for the C extension so mypy
 strict mode can check code using ``sdl3``.
+
+Threading and module state
+--------------------------
+
+The extension uses PEP 489 multi-phase initialization with per-module state:
+``SdlError``, the SDL generation counter, the module lock, and every heap type
+live in ``ModuleState`` instead of process globals, so the module can declare
+``Py_mod_gil = Py_MOD_GIL_NOT_USED`` and stay GIL-free under free-threaded
+CPython (3.14t/3.15t). All SDL calls and handle lifetimes run under a
+per-module lock; Python allocations and error raising happen outside it, and
+owned references are decref'd after unlocking. Subinterpreters are rejected
+via ``Py_mod_multiple_interpreters`` because SDL is process-global.
 
 Build flow
 ----------

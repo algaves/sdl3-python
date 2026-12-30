@@ -6,24 +6,43 @@ typedef struct {
     PyObject_HEAD
     SDL_AudioDeviceID dev;
     SDL_AudioStream *stream;
+    SDL_AudioSpec spec; /* actual device format, read via properties */
     unsigned long gen;
 } AudioDeviceObject;
 
-static PyTypeObject AudioDeviceType;
-
+/* Must be called with st->lock held. */
 static AudioDeviceObject *
-audio_device_get(PyObject *self_obj)
+audio_state(AudioDeviceObject *self, ModuleState *st, const char **errmsg)
 {
-    AudioDeviceObject *self = (AudioDeviceObject *)self_obj;
-    if (self->gen != sdl_generation) {
+    if (self->gen != st->generation) {
         self->stream = NULL;
         self->dev = 0;
+        self->gen = 0;
     }
     if (!self->stream) {
-        PyErr_SetString(PyExc_ValueError, "AudioDevice is closed");
+        *errmsg = "AudioDevice is closed";
         return NULL;
     }
     return self;
+}
+
+/* Must be called with st->lock held. */
+static void
+audio_close_locked(AudioDeviceObject *self, ModuleState *st)
+{
+    if (self->gen == st->generation) {
+        if (self->stream) {
+            SDL_UnbindAudioStream(self->stream);
+            SDL_DestroyAudioStream(self->stream);
+        }
+        if (self->dev) {
+            SDL_CloseAudioDevice(self->dev);
+        }
+    }
+    self->stream = NULL;
+    self->dev = 0;
+    SDL_zero(self->spec);
+    self->gen = 0;
 }
 
 static PyObject *
@@ -35,6 +54,10 @@ AudioDevice_new(PyTypeObject *type, PyObject *Py_UNUSED(args), PyObject *Py_UNUS
 static int
 AudioDevice_init(PyObject *self_obj, PyObject *args, PyObject *kwds)
 {
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return -1;
+    }
     static char *kwlist[] = {"freq", "format", "channels", NULL};
     int freq = 44100;
     int format = SDL_AUDIO_S16;
@@ -44,66 +67,62 @@ AudioDevice_init(PyObject *self_obj, PyObject *args, PyObject *kwds)
         return -1;
     }
     AudioDeviceObject *self = (AudioDeviceObject *)self_obj;
-    if (self->stream && self->gen == sdl_generation) {
-        SDL_UnbindAudioStream(self->stream);
-        SDL_DestroyAudioStream(self->stream);
-    }
-    if (self->dev && self->gen == sdl_generation) {
-        SDL_CloseAudioDevice(self->dev);
-    }
-    self->stream = NULL;
-    self->dev = 0;
-    SDL_AudioSpec desired = { (SDL_AudioFormat)format, channels, freq };
-    SDL_AudioDeviceID dev = SDL_OpenAudioDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &desired);
-    if (dev == 0) {
-        sdl_raise_error();
-        return -1;
-    }
+    int result = 0;
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    SDL_AudioDeviceID dev = 0;
+    SDL_AudioStream *stream = NULL;
     SDL_AudioSpec device_spec;
-    if (!SDL_GetAudioDeviceFormat(dev, &device_spec, NULL)) {
-        SDL_CloseAudioDevice(dev);
-        sdl_raise_error();
-        return -1;
-    }
-    SDL_AudioStream *stream = SDL_CreateAudioStream(&desired, &device_spec);
-    if (!stream) {
-        SDL_CloseAudioDevice(dev);
-        sdl_raise_error();
-        return -1;
-    }
-    if (!SDL_BindAudioStream(dev, stream)) {
-        SDL_DestroyAudioStream(stream);
-        SDL_CloseAudioDevice(dev);
-        sdl_raise_error();
-        return -1;
-    }
-    self->dev = dev;
-    self->stream = stream;
-    self->gen = sdl_generation;
-    return 0;
-}
+    SDL_zero(device_spec);
 
-static void
-AudioDevice_close_impl(AudioDeviceObject *self)
-{
-    if (self->gen == sdl_generation) {
-        if (self->stream) {
-            SDL_UnbindAudioStream(self->stream);
-            SDL_DestroyAudioStream(self->stream);
-        }
-        if (self->dev) {
-            SDL_CloseAudioDevice(self->dev);
+    PYSDL3_LOCK(st);
+    audio_close_locked(self, st);
+    SDL_AudioSpec desired = { (SDL_AudioFormat)format, channels, freq };
+    dev = SDL_OpenAudioDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &desired);
+    if (dev == 0) {
+        pysdl3_capture_error(errbuf, sizeof errbuf);
+        result = -1;
+    } else if (!SDL_GetAudioDeviceFormat(dev, &device_spec, NULL)) {
+        pysdl3_capture_error(errbuf, sizeof errbuf);
+        result = -1;
+    } else {
+        stream = SDL_CreateAudioStream(&desired, &device_spec);
+        if (!stream) {
+            pysdl3_capture_error(errbuf, sizeof errbuf);
+            result = -1;
+        } else if (!SDL_BindAudioStream(dev, stream)) {
+            pysdl3_capture_error(errbuf, sizeof errbuf);
+            result = -1;
+        } else {
+            self->dev = dev;
+            self->stream = stream;
+            self->spec = device_spec;
+            self->gen = st->generation;
         }
     }
-    self->stream = NULL;
-    self->dev = 0;
-    self->gen = 0;
+    if (result < 0) {
+        if (stream && self->stream != stream) {
+            SDL_DestroyAudioStream(stream);
+        }
+        if (dev && self->dev != dev) {
+            SDL_CloseAudioDevice(dev);
+        }
+    }
+    PYSDL3_UNLOCK(st);
+    if (result < 0) {
+        PyErr_SetString(st->SdlError, errbuf);
+    }
+    return result;
 }
 
 static void
 AudioDevice_dealloc(PyObject *self_obj)
 {
-    AudioDevice_close_impl((AudioDeviceObject *)self_obj);
+    ModuleState *st = pysdl3_state(self_obj);
+    if (st) {
+        PYSDL3_LOCK(st);
+        audio_close_locked((AudioDeviceObject *)self_obj, st);
+        PYSDL3_UNLOCK(st);
+    }
     Py_TYPE(self_obj)->tp_free(self_obj);
 }
 
@@ -113,7 +132,8 @@ PyDoc_STRVAR(AudioDevice_queue_doc,
 static PyObject *
 AudioDevice_queue(PyObject *self_obj, PyObject *args)
 {
-    if (!audio_device_get(self_obj)) {
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
         return NULL;
     }
     Py_buffer view;
@@ -125,10 +145,24 @@ AudioDevice_queue(PyObject *self_obj, PyObject *args)
         PyErr_SetString(PyExc_OverflowError, "audio data too large");
         return NULL;
     }
-    bool ok = SDL_PutAudioStreamData(((AudioDeviceObject *)self_obj)->stream,
-                                     view.buf, (int)view.len);
+    bool ok = true;
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    const char *errmsg = NULL;
+    PYSDL3_LOCK(st);
+    AudioDeviceObject *self = audio_state((AudioDeviceObject *)self_obj, st, &errmsg);
+    if (self) {
+        ok = SDL_PutAudioStreamData(self->stream, view.buf, (int)view.len);
+        if (!ok) {
+            pysdl3_capture_error(errbuf, sizeof errbuf);
+        }
+    }
+    PYSDL3_UNLOCK(st);
     PyBuffer_Release(&view);
-    return sdl_check(ok);
+    if (errmsg) {
+        PyErr_SetString(PyExc_ValueError, errmsg);
+        return NULL;
+    }
+    return pysdl3_check_result(st, ok, errbuf);
 }
 
 PyDoc_STRVAR(AudioDevice_close_doc, "close() -> None\n\nClose the audio device.");
@@ -136,7 +170,13 @@ PyDoc_STRVAR(AudioDevice_close_doc, "close() -> None\n\nClose the audio device."
 static PyObject *
 AudioDevice_close(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
 {
-    AudioDevice_close_impl((AudioDeviceObject *)self_obj);
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    PYSDL3_LOCK(st);
+    audio_close_locked((AudioDeviceObject *)self_obj, st);
+    PYSDL3_UNLOCK(st);
     Py_RETURN_NONE;
 }
 
@@ -146,7 +186,16 @@ PyDoc_STRVAR(AudioDevice_enter_doc,
 static PyObject *
 AudioDevice_enter(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
 {
-    if (!audio_device_get(self_obj)) {
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    const char *errmsg = NULL;
+    PYSDL3_LOCK(st);
+    AudioDeviceObject *self = audio_state((AudioDeviceObject *)self_obj, st, &errmsg);
+    PYSDL3_UNLOCK(st);
+    if (!self) {
+        PyErr_SetString(PyExc_ValueError, errmsg);
         return NULL;
     }
     return Py_NewRef(self_obj);
@@ -158,8 +207,82 @@ PyDoc_STRVAR(AudioDevice_exit_doc,
 static PyObject *
 AudioDevice_exit(PyObject *self_obj, PyObject *Py_UNUSED(args))
 {
-    AudioDevice_close_impl((AudioDeviceObject *)self_obj);
-    Py_RETURN_NONE;
+    return AudioDevice_close(self_obj, NULL);
+}
+
+PyDoc_STRVAR(AudioDevice_frequency_doc,
+    "Sample frequency in Hz of the opened device (read-only).");
+
+static PyObject *
+AudioDevice_get_frequency(PyObject *self_obj, void *Py_UNUSED(closure))
+{
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    long value = 0;
+    const char *errmsg = NULL;
+    PYSDL3_LOCK(st);
+    AudioDeviceObject *self = audio_state((AudioDeviceObject *)self_obj, st, &errmsg);
+    if (self) {
+        value = self->spec.freq;
+    }
+    PYSDL3_UNLOCK(st);
+    if (errmsg) {
+        PyErr_SetString(PyExc_ValueError, errmsg);
+        return NULL;
+    }
+    return PyLong_FromLong(value);
+}
+
+PyDoc_STRVAR(AudioDevice_format_doc,
+    "SDL audio format of the opened device (read-only).");
+
+static PyObject *
+AudioDevice_get_format(PyObject *self_obj, void *Py_UNUSED(closure))
+{
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    unsigned long value = 0;
+    const char *errmsg = NULL;
+    PYSDL3_LOCK(st);
+    AudioDeviceObject *self = audio_state((AudioDeviceObject *)self_obj, st, &errmsg);
+    if (self) {
+        value = (unsigned long)self->spec.format;
+    }
+    PYSDL3_UNLOCK(st);
+    if (errmsg) {
+        PyErr_SetString(PyExc_ValueError, errmsg);
+        return NULL;
+    }
+    return PyLong_FromUnsignedLong(value);
+}
+
+PyDoc_STRVAR(AudioDevice_channels_doc,
+    "Number of channels of the opened device (read-only).");
+
+static PyObject *
+AudioDevice_get_channels(PyObject *self_obj, void *Py_UNUSED(closure))
+{
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    long value = 0;
+    const char *errmsg = NULL;
+    PYSDL3_LOCK(st);
+    AudioDeviceObject *self = audio_state((AudioDeviceObject *)self_obj, st, &errmsg);
+    if (self) {
+        value = self->spec.channels;
+    }
+    PYSDL3_UNLOCK(st);
+    if (errmsg) {
+        PyErr_SetString(PyExc_ValueError, errmsg);
+        return NULL;
+    }
+    return PyLong_FromLong(value);
 }
 
 static PyMethodDef AudioDevice_methods[] = {
@@ -170,22 +293,32 @@ static PyMethodDef AudioDevice_methods[] = {
     {NULL, NULL, 0, NULL}
 };
 
-PyDoc_STRVAR(AudioDevice_doc,
-    "AudioDevice(freq: int = 44100, format: int = AUDIO_S16SYS, "
-    "channels: int = 2)\n\n"
-    "An SDL3 audio playback device with an attached audio stream. "
-    "Supports the context manager protocol, which closes the device on exit.");
+static PyGetSetDef AudioDevice_getset[] = {
+    {"frequency", AudioDevice_get_frequency, NULL, AudioDevice_frequency_doc, NULL},
+    {"format", AudioDevice_get_format, NULL, AudioDevice_format_doc, NULL},
+    {"channels", AudioDevice_get_channels, NULL, AudioDevice_channels_doc, NULL},
+    {NULL, NULL, NULL, NULL, NULL}
+};
 
-static PyTypeObject AudioDeviceType = {
-    PyVarObject_HEAD_INIT(NULL, 0)
-    .tp_name = "sdl3.AudioDevice",
-    .tp_doc = AudioDevice_doc,
-    .tp_basicsize = sizeof(AudioDeviceObject),
-    .tp_flags = Py_TPFLAGS_DEFAULT,
-    .tp_new = AudioDevice_new,
-    .tp_init = (initproc)AudioDevice_init,
-    .tp_dealloc = AudioDevice_dealloc,
-    .tp_methods = AudioDevice_methods,
+static PyType_Slot AudioDevice_slots[] = {
+    {Py_tp_doc, (void *)"AudioDevice(freq: int = 44100, format: int = AUDIO_S16SYS, "
+                        "channels: int = 2)\n\n"
+                        "An SDL3 audio playback device with an attached audio stream. "
+                        "Supports the context manager protocol, which closes the device on exit."},
+    {Py_tp_new, AudioDevice_new},
+    {Py_tp_init, AudioDevice_init},
+    {Py_tp_dealloc, AudioDevice_dealloc},
+    {Py_tp_methods, AudioDevice_methods},
+    {Py_tp_getset, AudioDevice_getset},
+    {0, NULL},
+};
+
+static PyType_Spec AudioDevice_spec = {
+    "sdl3.AudioDevice",
+    sizeof(AudioDeviceObject),
+    0,
+    Py_TPFLAGS_DEFAULT,
+    AudioDevice_slots,
 };
 
 static int
@@ -203,10 +336,15 @@ add_audio_constant(PyObject *m, const char *name, SDL_AudioFormat format)
 int
 sdl_audio_module(PyObject *m)
 {
-    if (PyType_Ready(&AudioDeviceType) < 0) {
+    ModuleState *st = pysdl3_state_from_module(m);
+    if (!st) {
         return -1;
     }
-    if (PyModule_AddObjectRef(m, "AudioDevice", (PyObject *)&AudioDeviceType) < 0) {
+    st->t_audio_device = PyType_FromModuleAndSpec(m, &AudioDevice_spec, NULL);
+    if (!st->t_audio_device) {
+        return -1;
+    }
+    if (PyModule_AddObjectRef(m, "AudioDevice", st->t_audio_device) < 0) {
         return -1;
     }
     struct { const char *name; SDL_AudioFormat format; } constants[] = {

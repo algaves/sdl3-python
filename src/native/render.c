@@ -1,9 +1,6 @@
 #define PY_SSIZE_T_CLEAN
 #include "common.h"
 
-/* Defined in video.c; returns NULL with an exception set if invalid/closed. */
-extern SDL_Window *sdl_window_ptr(PyObject *obj);
-
 typedef struct {
     PyObject_HEAD
     SDL_Renderer *ren;
@@ -11,42 +8,57 @@ typedef struct {
     unsigned long gen;
 } RendererObject;
 
-static PyTypeObject RendererType;
-
+/* Must be called with st->lock held. Validates the renderer and its window;
+   on failure sets *errmsg (static message) or copies SDL_GetError into
+   errbuf, and queues owned references into *to_unref (Py_XDECREF after
+   unlocking). */
 static SDL_Renderer *
-renderer_get(RendererObject *self)
+renderer_state(RendererObject *self, ModuleState *st, const char *errbuf,
+               const char **errmsg, PyObject **to_unref)
 {
-    if (self->gen != sdl_generation) {
+    *errmsg = NULL;
+    *to_unref = NULL;
+    if (self->gen != st->generation) {
         self->ren = NULL;
-        Py_CLEAR(self->window);
+        self->gen = 0;
+        if (self->window) {
+            *to_unref = self->window;
+            self->window = NULL;
+        }
     }
-    if (!self->ren) {
-        PyErr_SetString(PyExc_ValueError, "Renderer is destroyed");
+    if (!self->ren || !self->window) {
+        *errmsg = "Renderer is destroyed";
         return NULL;
     }
     /* SDL_DestroyWindow also destroys its renderer, so clear ours first. */
-    if (!self->window || !sdl_window_ptr(self->window)) {
+    if (!((WindowObject *)self->window)->win) {
         SDL_DestroyRenderer(self->ren);
         self->ren = NULL;
-        Py_CLEAR(self->window);
         self->gen = 0;
-        if (!PyErr_Occurred()) {
-            PyErr_SetString(PyExc_ValueError, "Renderer is destroyed");
+        if (self->window) {
+            *to_unref = self->window;
+            self->window = NULL;
         }
+        *errmsg = "Renderer is destroyed";
         return NULL;
     }
     return self->ren;
 }
 
+/* Must be called with st->lock held. *to_unref receives owned references to
+   release after unlocking. */
 static void
-Renderer_close_impl(RendererObject *self)
+renderer_close_locked(RendererObject *self, ModuleState *st, PyObject **to_unref)
 {
-    if (self->ren && self->gen == sdl_generation) {
+    if (self->ren && self->gen == st->generation) {
         SDL_DestroyRenderer(self->ren);
     }
     self->ren = NULL;
     self->gen = 0;
-    Py_CLEAR(self->window);
+    if (self->window) {
+        *to_unref = self->window;
+        self->window = NULL;
+    }
 }
 
 static PyObject *
@@ -63,6 +75,10 @@ Renderer_new(PyTypeObject *type, PyObject *Py_UNUSED(args), PyObject *Py_UNUSED(
 static int
 Renderer_init(PyObject *self_obj, PyObject *args, PyObject *kwds)
 {
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return -1;
+    }
     static char *kwlist[] = {"window", "name", NULL};
     PyObject *window_obj;
     const char *name = NULL;
@@ -70,47 +86,69 @@ Renderer_init(PyObject *self_obj, PyObject *args, PyObject *kwds)
                                      &window_obj, &name)) {
         return -1;
     }
-    SDL_Window *win = sdl_window_ptr(window_obj);
-    if (!win) {
-        return -1;
-    }
-    /* SDL3 destroys only the window's current renderer, so a second Renderer
-       over the same window would leave the first one dangling after teardown. */
-    if (SDL_GetRenderer(win)) {
-        PyErr_SetString(SdlError, "Window already has a Renderer");
-        return -1;
-    }
-    SDL_ClearError();
-    SDL_Renderer *ren = SDL_CreateRenderer(win, name);
-    if (!ren) {
-        sdl_raise_error();
-        return -1;
-    }
     RendererObject *self = (RendererObject *)self_obj;
-    Renderer_close_impl(self);
-    self->ren = ren;
-    self->gen = sdl_generation;
-    self->window = Py_NewRef(window_obj);
-    return 0;
+    int result = 0;
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    const char *errmsg = NULL;
+    const char *sdlmsg = NULL;
+    int errkind = PYSDL3_ERR_VALUE;
+    PyObject *to_unref = NULL;
+    PYSDL3_LOCK(st);
+    SDL_Window *win = pysdl3_window_ptr(st, window_obj, &errmsg, &errkind);
+    if (win) {
+        /* SDL3 destroys only the window's current renderer, so a second
+           Renderer over the same window would leave the first one dangling. */
+        if (SDL_GetRenderer(win)) {
+            sdlmsg = "Window already has a Renderer";
+        } else {
+            SDL_ClearError();
+            SDL_Renderer *ren = SDL_CreateRenderer(win, name);
+            if (!ren) {
+                pysdl3_capture_error(errbuf, sizeof errbuf);
+                result = -1;
+            } else {
+                renderer_close_locked(self, st, &to_unref);
+                self->ren = ren;
+                self->gen = st->generation;
+                self->window = Py_NewRef(window_obj);
+            }
+        }
+    }
+    PYSDL3_UNLOCK(st);
+    Py_XDECREF(to_unref);
+    if (errmsg) {
+        PyErr_SetString(errkind == PYSDL3_ERR_VALUE ? PyExc_ValueError : PyExc_TypeError,
+                        errmsg);
+        return -1;
+    }
+    if (sdlmsg) {
+        PyErr_SetString(st->SdlError, sdlmsg);
+        return -1;
+    }
+    if (result < 0) {
+        PyErr_SetString(st->SdlError, errbuf);
+    }
+    return result;
 }
 
 static void
 Renderer_dealloc(PyObject *self_obj)
 {
-    Renderer_close_impl((RendererObject *)self_obj);
+    ModuleState *st = pysdl3_state(self_obj);
+    if (st) {
+        PyObject *to_unref = NULL;
+        PYSDL3_LOCK(st);
+        renderer_close_locked((RendererObject *)self_obj, st, &to_unref);
+        PYSDL3_UNLOCK(st);
+        Py_XDECREF(to_unref);
+    }
     Py_TYPE(self_obj)->tp_free(self_obj);
 }
 
 static int
-parse_color(PyObject *args, PyObject *kwds,
-            Uint8 *r, Uint8 *g, Uint8 *b, Uint8 *a)
+parse_color_values(long ir, long ig, long ib, long ia,
+                   Uint8 *r, Uint8 *g, Uint8 *b, Uint8 *a)
 {
-    static char *kwlist[] = {"r", "g", "b", "a", NULL};
-    int ir, ig, ib, ia = 255;
-    if (!PyArg_ParseTupleAndKeywords(args, kwds, "iii|i", kwlist,
-                                     &ir, &ig, &ib, &ia)) {
-        return -1;
-    }
     if (ir < 0 || ir > 255 || ig < 0 || ig > 255 ||
         ib < 0 || ib > 255 || ia < 0 || ia > 255) {
         PyErr_SetString(PyExc_ValueError, "color components must be in range 0..255");
@@ -124,51 +162,170 @@ parse_color(PyObject *args, PyObject *kwds,
 }
 
 static int
-parse_frect(PyObject *args, PyObject *kwds, SDL_FRect *rect)
+parse_color(PyObject *args, PyObject *kwds,
+            Uint8 *r, Uint8 *g, Uint8 *b, Uint8 *a)
 {
-    static char *kwlist[] = {"x", "y", "w", "h", NULL};
-    return PyArg_ParseTupleAndKeywords(args, kwds, "ffff", kwlist,
-                                       &rect->x, &rect->y, &rect->w, &rect->h)
-               ? 0 : -1;
+    static char *kwlist[] = {"r", "g", "b", "a", NULL};
+    long ir, ig, ib, ia = 255;
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "lll|l", kwlist,
+                                     &ir, &ig, &ib, &ia)) {
+        return -1;
+    }
+    return parse_color_values(ir, ig, ib, ia, r, g, b, a);
 }
 
-PyDoc_STRVAR(Renderer_set_draw_color_doc,
-    "set_draw_color(r: int, g: int, b: int, a: int = 255) -> None\n\n"
-    "Set the color used for drawing operations (each component 0..255).");
+/* Accepts (r, g, b) or (r, g, b, a) sequences for the draw_color setter. */
+static int
+parse_color_sequence(PyObject *obj, Uint8 *r, Uint8 *g, Uint8 *b, Uint8 *a)
+{
+    PyObject *seq = PySequence_Fast(obj, "draw_color must be a sequence of 3 or 4 ints");
+    if (!seq) {
+        return -1;
+    }
+    Py_ssize_t size = PySequence_Fast_GET_SIZE(seq);
+    if (size != 3 && size != 4) {
+        Py_DECREF(seq);
+        PyErr_SetString(PyExc_ValueError, "draw_color must have 3 or 4 components");
+        return -1;
+    }
+    long comps[4];
+    for (Py_ssize_t i = 0; i < size; i++) {
+        long v = PyLong_AsLong(PySequence_Fast_GET_ITEM(seq, i));
+        if (v == -1 && PyErr_Occurred()) {
+            Py_DECREF(seq);
+            return -1;
+        }
+        comps[i] = v;
+    }
+    Py_DECREF(seq);
+    return parse_color_values(comps[0], comps[1], comps[2],
+                              size == 4 ? comps[3] : 255, r, g, b, a);
+}
+
+PyDoc_STRVAR(Renderer_draw_color_doc,
+    "Draw color as an (r, g, b, a) tuple. Assignment accepts a 3- or 4-component\n"
+    "sequence (each component 0..255; alpha defaults to 255).");
 
 static PyObject *
-Renderer_set_draw_color(PyObject *self_obj, PyObject *args, PyObject *kwds)
+Renderer_get_draw_color(PyObject *self_obj, void *Py_UNUSED(closure))
 {
-    SDL_Renderer *ren = renderer_get((RendererObject *)self_obj);
-    if (!ren) {
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
         return NULL;
+    }
+    Uint8 r = 0, g = 0, b = 0, a = 0;
+    bool ok = true;
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    const char *errmsg = NULL;
+    PyObject *to_unref = NULL;
+    PYSDL3_LOCK(st);
+    SDL_Renderer *ren = renderer_state((RendererObject *)self_obj, st, errbuf,
+                                       &errmsg, &to_unref);
+    if (ren && !SDL_GetRenderDrawColor(ren, &r, &g, &b, &a)) {
+        ok = false;
+        pysdl3_capture_error(errbuf, sizeof errbuf);
+    }
+    PYSDL3_UNLOCK(st);
+    Py_XDECREF(to_unref);
+    if (errmsg) {
+        PyErr_SetString(PyExc_ValueError, errmsg);
+        return NULL;
+    }
+    if (!ok) {
+        return pysdl3_raise(st, errbuf);
+    }
+    return Py_BuildValue("(BBBB)", r, g, b, a);
+}
+
+static int
+Renderer_set_draw_color_property(PyObject *self_obj, PyObject *value, void *Py_UNUSED(closure))
+{
+    if (!value) {
+        PyErr_SetString(PyExc_AttributeError, "cannot delete draw_color");
+        return -1;
+    }
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return -1;
     }
     Uint8 r, g, b, a;
-    if (parse_color(args, kwds, &r, &g, &b, &a) < 0) {
-        return NULL;
+    if (parse_color_sequence(value, &r, &g, &b, &a) < 0) {
+        return -1;
     }
-    return sdl_check(SDL_SetRenderDrawColor(ren, r, g, b, a));
+    bool ok = true;
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    const char *errmsg = NULL;
+    PyObject *to_unref = NULL;
+    PYSDL3_LOCK(st);
+    SDL_Renderer *ren = renderer_state((RendererObject *)self_obj, st, errbuf,
+                                       &errmsg, &to_unref);
+    if (ren) {
+        ok = SDL_SetRenderDrawColor(ren, r, g, b, a);
+        if (!ok) {
+            pysdl3_capture_error(errbuf, sizeof errbuf);
+        }
+    }
+    PYSDL3_UNLOCK(st);
+    Py_XDECREF(to_unref);
+    if (errmsg) {
+        PyErr_SetString(PyExc_ValueError, errmsg);
+        return -1;
+    }
+    if (!ok) {
+        PyErr_SetString(st->SdlError, errbuf);
+        return -1;
+    }
+    return 0;
 }
 
 PyDoc_STRVAR(Renderer_clear_doc,
-    "clear(r: int, g: int, b: int, a: int = 255) -> None\n\n"
-    "Set the draw color and clear the current rendering target.");
+    "clear(r=None, g=None, b=None, a=255) -> None\n\n"
+    "Clear the current rendering target. With no arguments the current draw\n"
+    "color is used; with color arguments the draw color is set first.");
 
 static PyObject *
 Renderer_clear(PyObject *self_obj, PyObject *args, PyObject *kwds)
 {
-    SDL_Renderer *ren = renderer_get((RendererObject *)self_obj);
-    if (!ren) {
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
         return NULL;
     }
-    Uint8 r, g, b, a;
-    if (parse_color(args, kwds, &r, &g, &b, &a) < 0) {
+    Py_ssize_t nargs = args ? PyTuple_GET_SIZE(args) : 0;
+    Py_ssize_t nkwds = (kwds && PyDict_Check(kwds)) ? PyDict_GET_SIZE(kwds) : 0;
+    bool with_color = !(nargs == 0 && nkwds == 0);
+    Uint8 r = 0, g = 0, b = 0, a = 255;
+    if (with_color && parse_color(args, kwds, &r, &g, &b, &a) < 0) {
         return NULL;
     }
-    if (!SDL_SetRenderDrawColor(ren, r, g, b, a)) {
-        return sdl_raise_error();
+    bool ok = true;
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    const char *errmsg = NULL;
+    PyObject *to_unref = NULL;
+    PYSDL3_LOCK(st);
+    SDL_Renderer *ren = renderer_state((RendererObject *)self_obj, st, errbuf,
+                                       &errmsg, &to_unref);
+    if (ren) {
+        if (with_color) {
+            if (!SDL_SetRenderDrawColor(ren, r, g, b, a)) {
+                ok = false;
+                pysdl3_capture_error(errbuf, sizeof errbuf);
+            }
+        } else if (!SDL_GetRenderDrawColor(ren, &r, &g, &b, &a)) {
+            ok = false;
+            pysdl3_capture_error(errbuf, sizeof errbuf);
+        }
+        if (ok && !SDL_RenderClear(ren)) {
+            ok = false;
+            pysdl3_capture_error(errbuf, sizeof errbuf);
+        }
     }
-    return sdl_check(SDL_RenderClear(ren));
+    PYSDL3_UNLOCK(st);
+    Py_XDECREF(to_unref);
+    if (errmsg) {
+        PyErr_SetString(PyExc_ValueError, errmsg);
+        return NULL;
+    }
+    return pysdl3_check_result(st, ok, errbuf);
 }
 
 PyDoc_STRVAR(Renderer_present_doc, "present() -> None\n\nUpdate the screen with rendered content.");
@@ -176,11 +333,39 @@ PyDoc_STRVAR(Renderer_present_doc, "present() -> None\n\nUpdate the screen with 
 static PyObject *
 Renderer_present(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
 {
-    SDL_Renderer *ren = renderer_get((RendererObject *)self_obj);
-    if (!ren) {
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
         return NULL;
     }
-    return sdl_check(SDL_RenderPresent(ren));
+    bool ok = true;
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    const char *errmsg = NULL;
+    PyObject *to_unref = NULL;
+    PYSDL3_LOCK(st);
+    SDL_Renderer *ren = renderer_state((RendererObject *)self_obj, st, errbuf,
+                                       &errmsg, &to_unref);
+    if (ren) {
+        ok = SDL_RenderPresent(ren);
+        if (!ok) {
+            pysdl3_capture_error(errbuf, sizeof errbuf);
+        }
+    }
+    PYSDL3_UNLOCK(st);
+    Py_XDECREF(to_unref);
+    if (errmsg) {
+        PyErr_SetString(PyExc_ValueError, errmsg);
+        return NULL;
+    }
+    return pysdl3_check_result(st, ok, errbuf);
+}
+
+static int
+parse_frect(PyObject *args, PyObject *kwds, SDL_FRect *rect)
+{
+    static char *kwlist[] = {"x", "y", "w", "h", NULL};
+    return PyArg_ParseTupleAndKeywords(args, kwds, "ffff", kwlist,
+                                       &rect->x, &rect->y, &rect->w, &rect->h)
+               ? 0 : -1;
 }
 
 PyDoc_STRVAR(Renderer_fill_rect_doc,
@@ -190,15 +375,34 @@ PyDoc_STRVAR(Renderer_fill_rect_doc,
 static PyObject *
 Renderer_fill_rect(PyObject *self_obj, PyObject *args, PyObject *kwds)
 {
-    SDL_Renderer *ren = renderer_get((RendererObject *)self_obj);
-    if (!ren) {
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
         return NULL;
     }
     SDL_FRect rect;
     if (parse_frect(args, kwds, &rect) < 0) {
         return NULL;
     }
-    return sdl_check(SDL_RenderFillRect(ren, &rect));
+    bool ok = true;
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    const char *errmsg = NULL;
+    PyObject *to_unref = NULL;
+    PYSDL3_LOCK(st);
+    SDL_Renderer *ren = renderer_state((RendererObject *)self_obj, st, errbuf,
+                                       &errmsg, &to_unref);
+    if (ren) {
+        ok = SDL_RenderFillRect(ren, &rect);
+        if (!ok) {
+            pysdl3_capture_error(errbuf, sizeof errbuf);
+        }
+    }
+    PYSDL3_UNLOCK(st);
+    Py_XDECREF(to_unref);
+    if (errmsg) {
+        PyErr_SetString(PyExc_ValueError, errmsg);
+        return NULL;
+    }
+    return pysdl3_check_result(st, ok, errbuf);
 }
 
 PyDoc_STRVAR(Renderer_draw_rect_doc,
@@ -208,16 +412,35 @@ PyDoc_STRVAR(Renderer_draw_rect_doc,
 static PyObject *
 Renderer_draw_rect(PyObject *self_obj, PyObject *args, PyObject *kwds)
 {
-    SDL_Renderer *ren = renderer_get((RendererObject *)self_obj);
-    if (!ren) {
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
         return NULL;
     }
     SDL_FRect rect;
     if (parse_frect(args, kwds, &rect) < 0) {
         return NULL;
     }
-    /* SDL3 renamed SDL_RenderDrawRect to SDL_RenderRect. */
-    return sdl_check(SDL_RenderRect(ren, &rect));
+    bool ok = true;
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    const char *errmsg = NULL;
+    PyObject *to_unref = NULL;
+    PYSDL3_LOCK(st);
+    SDL_Renderer *ren = renderer_state((RendererObject *)self_obj, st, errbuf,
+                                       &errmsg, &to_unref);
+    if (ren) {
+        /* SDL3 renamed SDL_RenderDrawRect to SDL_RenderRect. */
+        ok = SDL_RenderRect(ren, &rect);
+        if (!ok) {
+            pysdl3_capture_error(errbuf, sizeof errbuf);
+        }
+    }
+    PYSDL3_UNLOCK(st);
+    Py_XDECREF(to_unref);
+    if (errmsg) {
+        PyErr_SetString(PyExc_ValueError, errmsg);
+        return NULL;
+    }
+    return pysdl3_check_result(st, ok, errbuf);
 }
 
 PyDoc_STRVAR(Renderer_destroy_doc, "destroy() -> None\n\nDestroy the renderer.");
@@ -225,7 +448,15 @@ PyDoc_STRVAR(Renderer_destroy_doc, "destroy() -> None\n\nDestroy the renderer.")
 static PyObject *
 Renderer_destroy(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
 {
-    Renderer_close_impl((RendererObject *)self_obj);
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    PyObject *to_unref = NULL;
+    PYSDL3_LOCK(st);
+    renderer_close_locked((RendererObject *)self_obj, st, &to_unref);
+    PYSDL3_UNLOCK(st);
+    Py_XDECREF(to_unref);
     Py_RETURN_NONE;
 }
 
@@ -242,7 +473,20 @@ PyDoc_STRVAR(Renderer_enter_doc, "__enter__() -> Renderer\n\nReturn self for use
 static PyObject *
 Renderer_enter(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
 {
-    if (!renderer_get((RendererObject *)self_obj)) {
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    const char *errmsg = NULL;
+    PyObject *to_unref = NULL;
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    PYSDL3_LOCK(st);
+    SDL_Renderer *ren = renderer_state((RendererObject *)self_obj, st, errbuf,
+                                       &errmsg, &to_unref);
+    PYSDL3_UNLOCK(st);
+    Py_XDECREF(to_unref);
+    if (!ren) {
+        PyErr_SetString(PyExc_ValueError, errmsg);
         return NULL;
     }
     return Py_NewRef(self_obj);
@@ -253,12 +497,10 @@ PyDoc_STRVAR(Renderer_exit_doc, "__exit__(exc_type, exc_value, traceback) -> Non
 static PyObject *
 Renderer_exit(PyObject *self_obj, PyObject *Py_UNUSED(args))
 {
-    Renderer_close_impl((RendererObject *)self_obj);
-    Py_RETURN_NONE;
+    return Renderer_destroy(self_obj, NULL);
 }
 
 static PyMethodDef Renderer_methods[] = {
-    {"set_draw_color", (PyCFunction)(void (*)(void))Renderer_set_draw_color, METH_VARARGS | METH_KEYWORDS, Renderer_set_draw_color_doc},
     {"clear", (PyCFunction)(void (*)(void))Renderer_clear, METH_VARARGS | METH_KEYWORDS, Renderer_clear_doc},
     {"present", Renderer_present, METH_NOARGS, Renderer_present_doc},
     {"fill_rect", (PyCFunction)(void (*)(void))Renderer_fill_rect, METH_VARARGS | METH_KEYWORDS, Renderer_fill_rect_doc},
@@ -270,27 +512,41 @@ static PyMethodDef Renderer_methods[] = {
     {NULL, NULL, 0, NULL}
 };
 
-PyDoc_STRVAR(Renderer_doc,
-    "Renderer(window: Window, name: str | None = None)\n\n"
-    "An SDL3 2D renderer bound to a Window. Supports the context manager protocol.");
+static PyGetSetDef Renderer_getset[] = {
+    {"draw_color", Renderer_get_draw_color, Renderer_set_draw_color_property, Renderer_draw_color_doc, NULL},
+    {NULL, NULL, NULL, NULL, NULL}
+};
 
-static PyTypeObject RendererType = {
-    PyVarObject_HEAD_INIT(NULL, 0)
-    .tp_name = "sdl3.Renderer",
-    .tp_doc = Renderer_doc,
-    .tp_basicsize = sizeof(RendererObject),
-    .tp_flags = Py_TPFLAGS_DEFAULT,
-    .tp_new = Renderer_new,
-    .tp_init = (initproc)Renderer_init,
-    .tp_dealloc = Renderer_dealloc,
-    .tp_methods = Renderer_methods,
+static PyType_Slot Renderer_slots[] = {
+    {Py_tp_doc, (void *)"Renderer(window: Window, name: str | None = None)\n\n"
+                        "An SDL3 2D renderer bound to a Window. The drawing color is exposed as the "
+                        "draw_color property. Supports the context manager protocol."},
+    {Py_tp_new, Renderer_new},
+    {Py_tp_init, Renderer_init},
+    {Py_tp_dealloc, Renderer_dealloc},
+    {Py_tp_methods, Renderer_methods},
+    {Py_tp_getset, Renderer_getset},
+    {0, NULL},
+};
+
+static PyType_Spec Renderer_spec = {
+    "sdl3.Renderer",
+    sizeof(RendererObject),
+    0,
+    Py_TPFLAGS_DEFAULT,
+    Renderer_slots,
 };
 
 int
 sdl_render_module(PyObject *m)
 {
-    if (PyType_Ready(&RendererType) < 0) {
+    ModuleState *st = pysdl3_state_from_module(m);
+    if (!st) {
         return -1;
     }
-    return PyModule_AddObjectRef(m, "Renderer", (PyObject *)&RendererType);
+    st->t_renderer = PyType_FromModuleAndSpec(m, &Renderer_spec, NULL);
+    if (!st->t_renderer) {
+        return -1;
+    }
+    return PyModule_AddObjectRef(m, "Renderer", st->t_renderer);
 }

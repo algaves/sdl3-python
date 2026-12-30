@@ -5,60 +5,107 @@
 #define DEFAULT_INIT_FLAGS SDL_INIT_VIDEO
 
 static PyObject *
-sdl_py_init(PyObject *Py_UNUSED(self), PyObject *args)
+sdl_py_init(PyObject *self, PyObject *args)
 {
+    ModuleState *st = pysdl3_state_from_module(self);
+    if (!st) {
+        return NULL;
+    }
     unsigned int flags = DEFAULT_INIT_FLAGS;
     if (!PyArg_ParseTuple(args, "|I:init", &flags)) {
         return NULL;
     }
-    return sdl_check(SDL_Init((SDL_InitFlags)flags));
+    bool ok;
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    PYSDL3_LOCK(st);
+    ok = SDL_Init((SDL_InitFlags)flags);
+    if (!ok) {
+        pysdl3_capture_error(errbuf, sizeof errbuf);
+    }
+    PYSDL3_UNLOCK(st);
+    return pysdl3_check_result(st, ok, errbuf);
 }
 
 static PyObject *
-sdl_py_quit(PyObject *Py_UNUSED(self), PyObject *Py_UNUSED(ignored))
+sdl_py_quit(PyObject *self, PyObject *Py_UNUSED(ignored))
 {
-    /* Invalidates every handle created before this call: SDL_Quit() frees them. */
-    sdl_generation++;
+    ModuleState *st = pysdl3_state_from_module(self);
+    if (!st) {
+        return NULL;
+    }
+    /* Invalidates every handle created before this call: SDL_Quit() frees them.
+       The generation bump and the teardown happen under the lock so no other
+       thread can be inside an SDL call on a handle while it is destroyed. */
+    PYSDL3_LOCK(st);
+    st->generation++;
     SDL_Quit();
+    PYSDL3_UNLOCK(st);
     Py_RETURN_NONE;
 }
 
 static PyObject *
-sdl_py_init_subsystem(PyObject *Py_UNUSED(self), PyObject *args)
+sdl_py_init_subsystem(PyObject *self, PyObject *args)
 {
+    ModuleState *st = pysdl3_state_from_module(self);
+    if (!st) {
+        return NULL;
+    }
     unsigned int flags;
     if (!PyArg_ParseTuple(args, "I:init_subsystem", &flags)) {
         return NULL;
     }
-    return sdl_check(SDL_InitSubSystem((SDL_InitFlags)flags));
+    bool ok;
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    PYSDL3_LOCK(st);
+    ok = SDL_InitSubSystem((SDL_InitFlags)flags);
+    if (!ok) {
+        pysdl3_capture_error(errbuf, sizeof errbuf);
+    }
+    PYSDL3_UNLOCK(st);
+    return pysdl3_check_result(st, ok, errbuf);
 }
 
 static PyObject *
-sdl_py_quit_subsystem(PyObject *Py_UNUSED(self), PyObject *args)
+sdl_py_quit_subsystem(PyObject *self, PyObject *args)
 {
+    ModuleState *st = pysdl3_state_from_module(self);
+    if (!st) {
+        return NULL;
+    }
     unsigned int flags;
     if (!PyArg_ParseTuple(args, "I:quit_subsystem", &flags)) {
         return NULL;
     }
     /* shortcut: quit_subsystem does not invalidate handles (a single generation counter
        cannot model granular SDL teardown); upgrade to per-subsystem generations if needed. */
+    PYSDL3_LOCK(st);
     SDL_QuitSubSystem((SDL_InitFlags)flags);
+    PYSDL3_UNLOCK(st);
     Py_RETURN_NONE;
 }
 
 static PyObject *
-sdl_py_was_init(PyObject *Py_UNUSED(self), PyObject *args)
+sdl_py_was_init(PyObject *self, PyObject *args)
 {
+    ModuleState *st = pysdl3_state_from_module(self);
+    if (!st) {
+        return NULL;
+    }
     unsigned int flags = 0;
     if (!PyArg_ParseTuple(args, "|I:was_init", &flags)) {
         return NULL;
     }
-    return PyLong_FromUnsignedLong((unsigned long)SDL_WasInit((SDL_InitFlags)flags));
+    unsigned long value;
+    PYSDL3_LOCK(st);
+    value = (unsigned long)SDL_WasInit((SDL_InitFlags)flags);
+    PYSDL3_UNLOCK(st);
+    return PyLong_FromUnsignedLong(value);
 }
 
 static PyObject *
 sdl_py_get_version(PyObject *Py_UNUSED(self), PyObject *Py_UNUSED(ignored))
 {
+    /* SDL_GetVersion reads a compile-time constant; no state or lock needed. */
     int version = SDL_GetVersion();
     return Py_BuildValue("(iii)",
                          SDL_VERSIONNUM_MAJOR(version),
@@ -69,6 +116,7 @@ sdl_py_get_version(PyObject *Py_UNUSED(self), PyObject *Py_UNUSED(ignored))
 static PyObject *
 sdl_py_get_error(PyObject *Py_UNUSED(self), PyObject *Py_UNUSED(ignored))
 {
+    /* SDL_GetError is thread-local and never fails. */
     const char *err = SDL_GetError();
     return PyUnicode_FromString(err ? err : "");
 }

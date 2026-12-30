@@ -3,19 +3,83 @@
 
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
+#include <stdio.h>
 #include <SDL3/SDL.h>
 
-extern PyObject *SdlError;
+/* Per-module state (PEP 489 multi-phase init). Everything formerly global
+   lives here, so a free-threaded interpreter can run without the GIL once
+   Py_mod_gil declares support. */
+typedef struct {
+    PyThread_type_lock lock;   /* serializes SDL access and handle state */
+    unsigned long generation;  /* bumped by quit(); objects older than this are dead */
+    PyObject *SdlError;
+    PyObject *t_window;
+    PyObject *t_renderer;
+    PyObject *t_event;
+    PyObject *t_event_iterator; /* internal; kept so event_from_sdl/iterators can build objects */
+    PyObject *t_audio_device;
+    PyObject *t_joystick;
+    PyObject *t_gamepad;
+    PyObject *t_device_sequence;
+} ModuleState;
 
-/* The generated bindings use post-3.8 C APIs; shim them so requires-python >=3.8 holds. */
-#if PY_VERSION_HEX < 0x030A00F0
-static inline PyObject *
-Py_NewRef(PyObject *obj)
-{
-    Py_INCREF(obj);
-    return obj;
-}
-#endif
+/* Critical-section discipline (required for Py_MOD_GIL_NOT_USED):
+ *
+ *  - Parse arguments, allocate Python objects and raise exceptions OUTSIDE
+ *    the lock. PyErr_SetString/PyObject creation can trigger the GC, whose
+ *    finalizers could re-enter the lock.
+ *  - Inside the lock: SDL calls, generation checks/updates, copying scalar
+ *    results into locals, and copying SDL_GetError() into a stack buffer via
+ *    pysdl3_capture_error().
+ *  - Defer Py_DECREF/Py_CLEAR of owned Python references (e.g. Renderer's
+ *    window, sequence-view owner) until after unlocking; dealloc takes the
+ *    lock only around SDL teardown, so no decref under the lock can deadlock.
+ *  - Blocking calls that do not touch handles (wait_event) run without the
+ *    lock so other threads keep working.
+ */
+#define PYSDL3_ERROR_BUFFER_SIZE 1024
+
+#define PYSDL3_LOCK(st) PyThread_acquire_lock((st)->lock, WAIT_LOCK)
+#define PYSDL3_UNLOCK(st) PyThread_release_lock((st)->lock)
+
+/* Module state accessors; return NULL with an exception set on failure. */
+ModuleState *pysdl3_state_from_module(PyObject *module);
+ModuleState *pysdl3_state(PyObject *self); /* instance -> PyType_GetModuleState */
+
+/* Must be called while the lock is held: copies SDL_GetError() into buf. */
+void pysdl3_capture_error(char *buf, size_t size);
+
+/* Raise sdl3.SdlError from a message captured during the locked section. */
+PyObject *pysdl3_raise(ModuleState *st, const char *msg);
+
+/* After unlocking: return None if ok, else raise the captured error. */
+PyObject *pysdl3_check_result(ModuleState *st, bool ok, const char *errbuf);
+
+/* Shared window struct: render.c reaches the owning window's lifetime state. */
+typedef struct {
+    PyObject_HEAD
+    SDL_Window *win;
+    unsigned long gen;
+} WindowObject;
+
+/* Validates obj as an open Window. Must be called with st->lock held; on
+   failure sets *errmsg to a static message and *errkind to PYSDL3_ERR_TYPE
+   (TypeError) or PYSDL3_ERR_VALUE (ValueError) — raise after unlocking.
+   Shared with render.c. */
+#define PYSDL3_ERR_TYPE 0
+#define PYSDL3_ERR_VALUE 1
+SDL_Window *pysdl3_window_ptr(ModuleState *st, PyObject *obj, const char **errmsg,
+                              int *errkind);
+
+/* Per-subsystem registration functions; each stores heap types in the state. */
+int sdl_init_module(PyObject *m);
+int sdl_events_module(PyObject *m);
+int sdl_video_module(PyObject *m);
+int sdl_render_module(PyObject *m);
+int sdl_audio_module(PyObject *m);
+int sdl_joystick_module(PyObject *m);
+int sdl_keyboard_module(PyObject *m);
+int sdl_keycodes_module(PyObject *m);
 
 #if PY_VERSION_HEX < 0x030D0000
 static inline int
@@ -33,19 +97,5 @@ PyModule_AddObjectRef(PyObject *mod, const char *name, PyObject *value)
     return 0;
 }
 #endif
-
-/* Bumped whenever SDL bulk-destroys handles (quit/quit_subsystem). Objects keep the
-   generation they were created in and stop calling into SDL once it no longer matches. */
-extern unsigned long sdl_generation;
-
-PyObject *sdl_raise_error(void);   /* sets SdlError from SDL_GetError(), returns NULL */
-PyObject *sdl_check(int ok);       /* returns Py_None (new ref) if ok, else sdl_raise_error() */
-
-int sdl_init_module(PyObject *m);
-int sdl_events_module(PyObject *m);
-int sdl_video_module(PyObject *m);
-int sdl_render_module(PyObject *m);
-int sdl_audio_module(PyObject *m);
-int sdl_joystick_module(PyObject *m);
 
 #endif

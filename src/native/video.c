@@ -2,43 +2,24 @@
 #include "common.h"
 #include <limits.h>
 
-typedef struct {
-    PyObject_HEAD
-    SDL_Window *win;
-    unsigned long gen;
-} WindowObject;
-
-static PyTypeObject WindowType;
-
-static void Window_close_impl(WindowObject *self);
-
-/* Shared with render.c; validates the object and returns a live SDL_Window*. */
+/* Validates obj as an open Window. Must be called with st->lock held; on
+   failure sets *errmsg to a static message (raise after unlocking). Shared
+   with render.c. */
 SDL_Window *
-sdl_window_ptr(PyObject *obj)
+pysdl3_window_ptr(ModuleState *st, PyObject *obj, const char **errmsg, int *errkind)
 {
-    if (!PyObject_TypeCheck(obj, &WindowType)) {
-        PyErr_SetString(PyExc_TypeError, "expected a Window");
+    if (!PyObject_TypeCheck(obj, (PyTypeObject *)st->t_window)) {
+        *errmsg = "expected a Window";
+        *errkind = PYSDL3_ERR_TYPE;
         return NULL;
     }
-    WindowObject *self = (WindowObject *)obj;
-    if (!self->win) {
-        PyErr_SetString(PyExc_ValueError, "Window is closed");
+    WindowObject *w = (WindowObject *)obj;
+    if (!w->win) {
+        *errmsg = "Window is closed";
+        *errkind = PYSDL3_ERR_VALUE;
         return NULL;
     }
-    return self->win;
-}
-
-static SDL_Window *
-window_get(WindowObject *self)
-{
-    if (self->gen != sdl_generation) {
-        self->win = NULL;
-    }
-    if (!self->win) {
-        PyErr_SetString(PyExc_ValueError, "Window is closed");
-        return NULL;
-    }
-    return self->win;
+    return w->win;
 }
 
 static int
@@ -68,6 +49,18 @@ parse_int_pair(PyObject *obj, int *a, int *b)
     return 0;
 }
 
+/* Must be called with st->lock held. *to_unref receives an owned reference
+   that the caller must Py_XDECREF after unlocking. */
+static void
+window_close_locked(WindowObject *self, ModuleState *st, PyObject **to_unref)
+{
+    if (self->win && self->gen == st->generation) {
+        SDL_DestroyWindow(self->win);
+    }
+    self->win = NULL;
+    self->gen = 0;
+}
+
 static PyObject *
 Window_new(PyTypeObject *type, PyObject *Py_UNUSED(args), PyObject *Py_UNUSED(kwds))
 {
@@ -81,6 +74,10 @@ Window_new(PyTypeObject *type, PyObject *Py_UNUSED(args), PyObject *Py_UNUSED(kw
 static int
 Window_init(PyObject *self_obj, PyObject *args, PyObject *kwds)
 {
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return -1;
+    }
     static char *kwlist[] = {"title", "width", "height", "flags", NULL};
     const char *title;
     int w, h;
@@ -90,35 +87,34 @@ Window_init(PyObject *self_obj, PyObject *args, PyObject *kwds)
         return -1;
     }
     WindowObject *self = (WindowObject *)self_obj;
-    Window_close_impl(self);
+    int result = 0;
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    PYSDL3_LOCK(st);
+    window_close_locked(self, st, NULL);
     self->win = SDL_CreateWindow(title, w, h, (SDL_WindowFlags)flags);
     if (!self->win) {
-        self->gen = 0;
-        sdl_raise_error();
-        return -1;
+        pysdl3_capture_error(errbuf, sizeof errbuf);
+        result = -1;
+    } else {
+        self->gen = st->generation;
     }
-    self->gen = sdl_generation;
-    return 0;
+    PYSDL3_UNLOCK(st);
+    if (result < 0) {
+        PyErr_SetString(st->SdlError, errbuf);
+    }
+    return result;
 }
 
 static void
 Window_dealloc(PyObject *self_obj)
 {
-    WindowObject *self = (WindowObject *)self_obj;
-    if (self->win && self->gen == sdl_generation) {
-        SDL_DestroyWindow(self->win);
+    ModuleState *st = pysdl3_state(self_obj);
+    if (st) {
+        PYSDL3_LOCK(st);
+        window_close_locked((WindowObject *)self_obj, st, NULL);
+        PYSDL3_UNLOCK(st);
     }
-    Py_TYPE(self)->tp_free(self_obj);
-}
-
-static void
-Window_close_impl(WindowObject *self)
-{
-    if (self->win && self->gen == sdl_generation) {
-        SDL_DestroyWindow(self->win);
-    }
-    self->win = NULL;
-    self->gen = 0;
+    Py_TYPE(self_obj)->tp_free(self_obj);
 }
 
 PyDoc_STRVAR(Window_show_doc, "show() -> None\n\nShow the window.");
@@ -126,11 +122,28 @@ PyDoc_STRVAR(Window_show_doc, "show() -> None\n\nShow the window.");
 static PyObject *
 Window_show(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
 {
-    SDL_Window *win = window_get((WindowObject *)self_obj);
-    if (!win) {
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
         return NULL;
     }
-    return sdl_check(SDL_ShowWindow(win));
+    bool ok = true;
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    PYSDL3_LOCK(st);
+    WindowObject *self = (WindowObject *)self_obj;
+    if (self->gen != st->generation) {
+        self->win = NULL;
+    }
+    if (!self->win) {
+        ok = false;
+        snprintf(errbuf, sizeof errbuf, "Window is closed");
+    } else {
+        ok = SDL_ShowWindow(self->win);
+        if (!ok) {
+            pysdl3_capture_error(errbuf, sizeof errbuf);
+        }
+    }
+    PYSDL3_UNLOCK(st);
+    return pysdl3_check_result(st, ok, errbuf);
 }
 
 PyDoc_STRVAR(Window_hide_doc, "hide() -> None\n\nHide the window.");
@@ -138,11 +151,28 @@ PyDoc_STRVAR(Window_hide_doc, "hide() -> None\n\nHide the window.");
 static PyObject *
 Window_hide(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
 {
-    SDL_Window *win = window_get((WindowObject *)self_obj);
-    if (!win) {
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
         return NULL;
     }
-    return sdl_check(SDL_HideWindow(win));
+    bool ok = true;
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    PYSDL3_LOCK(st);
+    WindowObject *self = (WindowObject *)self_obj;
+    if (self->gen != st->generation) {
+        self->win = NULL;
+    }
+    if (!self->win) {
+        ok = false;
+        snprintf(errbuf, sizeof errbuf, "Window is closed");
+    } else {
+        ok = SDL_HideWindow(self->win);
+        if (!ok) {
+            pysdl3_capture_error(errbuf, sizeof errbuf);
+        }
+    }
+    PYSDL3_UNLOCK(st);
+    return pysdl3_check_result(st, ok, errbuf);
 }
 
 PyDoc_STRVAR(Window_destroy_doc, "destroy() -> None\n\nDestroy the window.");
@@ -150,7 +180,13 @@ PyDoc_STRVAR(Window_destroy_doc, "destroy() -> None\n\nDestroy the window.");
 static PyObject *
 Window_destroy(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
 {
-    Window_close_impl((WindowObject *)self_obj);
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    PYSDL3_LOCK(st);
+    window_close_locked((WindowObject *)self_obj, st, NULL);
+    PYSDL3_UNLOCK(st);
     Py_RETURN_NONE;
 }
 
@@ -167,7 +203,20 @@ PyDoc_STRVAR(Window_enter_doc, "__enter__() -> Window\n\nReturn self for use as 
 static PyObject *
 Window_enter(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
 {
-    if (!window_get((WindowObject *)self_obj)) {
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    bool ok;
+    PYSDL3_LOCK(st);
+    WindowObject *self = (WindowObject *)self_obj;
+    if (self->gen != st->generation) {
+        self->win = NULL;
+    }
+    ok = self->win != NULL;
+    PYSDL3_UNLOCK(st);
+    if (!ok) {
+        PyErr_SetString(PyExc_ValueError, "Window is closed");
         return NULL;
     }
     return Py_NewRef(self_obj);
@@ -178,8 +227,7 @@ PyDoc_STRVAR(Window_exit_doc, "__exit__(exc_type, exc_value, traceback) -> None\
 static PyObject *
 Window_exit(PyObject *self_obj, PyObject *Py_UNUSED(args))
 {
-    Window_close_impl((WindowObject *)self_obj);
-    Py_RETURN_NONE;
+    return Window_destroy(self_obj, NULL);
 }
 
 PyDoc_STRVAR(Window_title_doc, "Window title.");
@@ -187,13 +235,27 @@ PyDoc_STRVAR(Window_title_doc, "Window title.");
 static PyObject *
 Window_get_title(PyObject *self_obj, void *Py_UNUSED(closure))
 {
-    SDL_Window *win = window_get((WindowObject *)self_obj);
-    if (!win) {
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
         return NULL;
     }
-    const char *title = SDL_GetWindowTitle(win);
-    if (!title) {
-        return sdl_raise_error();
+    char title[256];
+    bool ok = true;
+    PYSDL3_LOCK(st);
+    WindowObject *self = (WindowObject *)self_obj;
+    if (self->gen != st->generation) {
+        self->win = NULL;
+    }
+    if (!self->win) {
+        ok = false;
+    } else {
+        const char *raw = SDL_GetWindowTitle(self->win);
+        snprintf(title, sizeof title, "%s", raw ? raw : "");
+    }
+    PYSDL3_UNLOCK(st);
+    if (!ok) {
+        PyErr_SetString(PyExc_ValueError, "Window is closed");
+        return NULL;
     }
     return PyUnicode_FromString(title);
 }
@@ -205,16 +267,33 @@ Window_set_title(PyObject *self_obj, PyObject *value, void *Py_UNUSED(closure))
         PyErr_SetString(PyExc_AttributeError, "cannot delete title");
         return -1;
     }
-    SDL_Window *win = window_get((WindowObject *)self_obj);
-    if (!win) {
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
         return -1;
     }
     const char *title = PyUnicode_AsUTF8(value);
     if (!title) {
         return -1;
     }
-    if (!SDL_SetWindowTitle(win, title)) {
-        sdl_raise_error();
+    bool ok = true;
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    PYSDL3_LOCK(st);
+    WindowObject *self = (WindowObject *)self_obj;
+    if (self->gen != st->generation) {
+        self->win = NULL;
+    }
+    if (!self->win) {
+        ok = false;
+        snprintf(errbuf, sizeof errbuf, "Window is closed");
+    } else {
+        ok = SDL_SetWindowTitle(self->win, title);
+        if (!ok) {
+            pysdl3_capture_error(errbuf, sizeof errbuf);
+        }
+    }
+    PYSDL3_UNLOCK(st);
+    if (!ok) {
+        PyErr_SetString(PyExc_ValueError, errbuf);
         return -1;
     }
     return 0;
@@ -225,13 +304,29 @@ PyDoc_STRVAR(Window_size_doc, "Window (width, height) in screen coordinates.");
 static PyObject *
 Window_get_size(PyObject *self_obj, void *Py_UNUSED(closure))
 {
-    SDL_Window *win = window_get((WindowObject *)self_obj);
-    if (!win) {
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
         return NULL;
     }
-    int w, h;
-    if (!SDL_GetWindowSize(win, &w, &h)) {
-        return sdl_raise_error();
+    int w = 0, h = 0;
+    bool ok = true;
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    PYSDL3_LOCK(st);
+    WindowObject *self = (WindowObject *)self_obj;
+    if (self->gen != st->generation) {
+        self->win = NULL;
+    }
+    if (!self->win) {
+        ok = false;
+        snprintf(errbuf, sizeof errbuf, "Window is closed");
+    } else if (!SDL_GetWindowSize(self->win, &w, &h)) {
+        ok = false;
+        pysdl3_capture_error(errbuf, sizeof errbuf);
+    }
+    PYSDL3_UNLOCK(st);
+    if (!ok) {
+        PyErr_SetString(PyExc_ValueError, errbuf);
+        return NULL;
     }
     return Py_BuildValue("(ii)", w, h);
 }
@@ -243,35 +338,107 @@ Window_set_size(PyObject *self_obj, PyObject *value, void *Py_UNUSED(closure))
         PyErr_SetString(PyExc_AttributeError, "cannot delete size");
         return -1;
     }
-    SDL_Window *win = window_get((WindowObject *)self_obj);
-    if (!win) {
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
         return -1;
     }
     int w, h;
     if (parse_int_pair(value, &w, &h) < 0) {
         return -1;
     }
-    if (!SDL_SetWindowSize(win, w, h)) {
-        sdl_raise_error();
+    bool ok = true;
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    PYSDL3_LOCK(st);
+    WindowObject *self = (WindowObject *)self_obj;
+    if (self->gen != st->generation) {
+        self->win = NULL;
+    }
+    if (!self->win) {
+        ok = false;
+        snprintf(errbuf, sizeof errbuf, "Window is closed");
+    } else {
+        ok = SDL_SetWindowSize(self->win, w, h);
+        if (!ok) {
+            pysdl3_capture_error(errbuf, sizeof errbuf);
+        }
+    }
+    PYSDL3_UNLOCK(st);
+    if (!ok) {
+        PyErr_SetString(PyExc_ValueError, errbuf);
         return -1;
     }
     return 0;
 }
 
-PyDoc_STRVAR(Window_position_doc, "Window (x, y) position in screen coordinates (read-only).");
+PyDoc_STRVAR(Window_position_doc, "Window (x, y) position in screen coordinates.");
 
 static PyObject *
 Window_get_position(PyObject *self_obj, void *Py_UNUSED(closure))
 {
-    SDL_Window *win = window_get((WindowObject *)self_obj);
-    if (!win) {
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
         return NULL;
     }
-    int x, y;
-    if (!SDL_GetWindowPosition(win, &x, &y)) {
-        return sdl_raise_error();
+    int x = 0, y = 0;
+    bool ok = true;
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    PYSDL3_LOCK(st);
+    WindowObject *self = (WindowObject *)self_obj;
+    if (self->gen != st->generation) {
+        self->win = NULL;
+    }
+    if (!self->win) {
+        ok = false;
+        snprintf(errbuf, sizeof errbuf, "Window is closed");
+    } else if (!SDL_GetWindowPosition(self->win, &x, &y)) {
+        ok = false;
+        pysdl3_capture_error(errbuf, sizeof errbuf);
+    }
+    PYSDL3_UNLOCK(st);
+    if (!ok) {
+        PyErr_SetString(PyExc_ValueError, errbuf);
+        return NULL;
     }
     return Py_BuildValue("(ii)", x, y);
+}
+
+static int
+Window_set_position(PyObject *self_obj, PyObject *value, void *Py_UNUSED(closure))
+{
+    if (!value) {
+        PyErr_SetString(PyExc_AttributeError, "cannot delete position");
+        return -1;
+    }
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return -1;
+    }
+    int x, y;
+    if (parse_int_pair(value, &x, &y) < 0) {
+        return -1;
+    }
+    bool ok = true;
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    PYSDL3_LOCK(st);
+    WindowObject *self = (WindowObject *)self_obj;
+    if (self->gen != st->generation) {
+        self->win = NULL;
+    }
+    if (!self->win) {
+        ok = false;
+        snprintf(errbuf, sizeof errbuf, "Window is closed");
+    } else {
+        ok = SDL_SetWindowPosition(self->win, x, y);
+        if (!ok) {
+            pysdl3_capture_error(errbuf, sizeof errbuf);
+        }
+    }
+    PYSDL3_UNLOCK(st);
+    if (!ok) {
+        PyErr_SetString(PyExc_ValueError, errbuf);
+        return -1;
+    }
+    return 0;
 }
 
 PyDoc_STRVAR(Window_id_doc, "SDL window ID (read-only).");
@@ -279,11 +446,28 @@ PyDoc_STRVAR(Window_id_doc, "SDL window ID (read-only).");
 static PyObject *
 Window_get_id(PyObject *self_obj, void *Py_UNUSED(closure))
 {
-    SDL_Window *win = window_get((WindowObject *)self_obj);
-    if (!win) {
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
         return NULL;
     }
-    return PyLong_FromUnsignedLong((unsigned long)SDL_GetWindowID(win));
+    unsigned long id = 0;
+    bool ok = true;
+    PYSDL3_LOCK(st);
+    WindowObject *self = (WindowObject *)self_obj;
+    if (self->gen != st->generation) {
+        self->win = NULL;
+    }
+    if (!self->win) {
+        ok = false;
+    } else {
+        id = (unsigned long)SDL_GetWindowID(self->win);
+    }
+    PYSDL3_UNLOCK(st);
+    if (!ok) {
+        PyErr_SetString(PyExc_ValueError, "Window is closed");
+        return NULL;
+    }
+    return PyLong_FromUnsignedLong(id);
 }
 
 PyDoc_STRVAR(Window_flags_doc, "SDL window flags (read-only).");
@@ -291,11 +475,28 @@ PyDoc_STRVAR(Window_flags_doc, "SDL window flags (read-only).");
 static PyObject *
 Window_get_flags(PyObject *self_obj, void *Py_UNUSED(closure))
 {
-    SDL_Window *win = window_get((WindowObject *)self_obj);
-    if (!win) {
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
         return NULL;
     }
-    return PyLong_FromUnsignedLongLong((unsigned long long)SDL_GetWindowFlags(win));
+    unsigned long long flags = 0;
+    bool ok = true;
+    PYSDL3_LOCK(st);
+    WindowObject *self = (WindowObject *)self_obj;
+    if (self->gen != st->generation) {
+        self->win = NULL;
+    }
+    if (!self->win) {
+        ok = false;
+    } else {
+        flags = (unsigned long long)SDL_GetWindowFlags(self->win);
+    }
+    PYSDL3_UNLOCK(st);
+    if (!ok) {
+        PyErr_SetString(PyExc_ValueError, "Window is closed");
+        return NULL;
+    }
+    return PyLong_FromUnsignedLongLong(flags);
 }
 
 static PyMethodDef Window_methods[] = {
@@ -311,28 +512,30 @@ static PyMethodDef Window_methods[] = {
 static PyGetSetDef Window_getset[] = {
     {"title", Window_get_title, Window_set_title, Window_title_doc, NULL},
     {"size", Window_get_size, Window_set_size, Window_size_doc, NULL},
-    {"position", Window_get_position, NULL, Window_position_doc, NULL},
+    {"position", Window_get_position, Window_set_position, Window_position_doc, NULL},
     {"id", Window_get_id, NULL, Window_id_doc, NULL},
     {"flags", Window_get_flags, NULL, Window_flags_doc, NULL},
     {NULL, NULL, NULL, NULL, NULL}
 };
 
-PyDoc_STRVAR(Window_doc,
-    "Window(title: str, width: int, height: int, flags: int = 0)\n\n"
-    "An SDL3 window. Supports the context manager protocol, which destroys the "
-    "window on exit.");
+static PyType_Slot Window_slots[] = {
+    {Py_tp_doc, (void *)"Window(title: str, width: int, height: int, flags: int = 0)\n\n"
+                        "An SDL3 window. Supports the context manager protocol, which destroys the "
+                        "window on exit."},
+    {Py_tp_new, Window_new},
+    {Py_tp_init, Window_init},
+    {Py_tp_dealloc, Window_dealloc},
+    {Py_tp_methods, Window_methods},
+    {Py_tp_getset, Window_getset},
+    {0, NULL},
+};
 
-static PyTypeObject WindowType = {
-    PyVarObject_HEAD_INIT(NULL, 0)
-    .tp_name = "sdl3.Window",
-    .tp_doc = Window_doc,
-    .tp_basicsize = sizeof(WindowObject),
-    .tp_flags = Py_TPFLAGS_DEFAULT,
-    .tp_new = Window_new,
-    .tp_init = (initproc)Window_init,
-    .tp_dealloc = Window_dealloc,
-    .tp_methods = Window_methods,
-    .tp_getset = Window_getset,
+static PyType_Spec Window_spec = {
+    "sdl3.Window",
+    sizeof(WindowObject),
+    0,
+    Py_TPFLAGS_DEFAULT,
+    Window_slots,
 };
 
 static int
@@ -350,10 +553,15 @@ add_window_flag(PyObject *m, const char *name, SDL_WindowFlags flag)
 int
 sdl_video_module(PyObject *m)
 {
-    if (PyType_Ready(&WindowType) < 0) {
+    ModuleState *st = pysdl3_state_from_module(m);
+    if (!st) {
         return -1;
     }
-    if (PyModule_AddObjectRef(m, "Window", (PyObject *)&WindowType) < 0) {
+    st->t_window = PyType_FromModuleAndSpec(m, &Window_spec, NULL);
+    if (!st->t_window) {
+        return -1;
+    }
+    if (PyModule_AddObjectRef(m, "Window", st->t_window) < 0) {
         return -1;
     }
     struct { const char *name; SDL_WindowFlags flag; } flags[] = {
