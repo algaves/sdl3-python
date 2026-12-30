@@ -39,6 +39,24 @@ symlink lets clang-tidy and IDEs find it. Check additions or pruning are
 documented in `.clang-tidy` itself; targeted exceptions use
 `NOLINTNEXTLINE(...)` with a reason.
 
+### Version/platform compatibility macros
+
+All interpreter-version and OS differences are handled through compile-time
+macros injected by CMake. The encoding is `PYSDL3_PY_VERSION = major * 100 +
+minor`: Python 3.8 → 308, 3.14 → 314. Feature code checks boundaries using
+`PYSDL3_PY_AT_LEAST(major, minor)` / `PYSDL3_PY_BEFORE(major, minor)` and never
+reads raw `PY_VERSION_HEX`. Platform code checks exactly one `PYSDL3_OS_*`
+macro (`PYSDL3_OS_WINDOWS`, `PYSDL3_OS_MACOS`, `PYSDL3_OS_EMSCRIPTEN`, or
+`PYSDL3_OS_UNIX`); free-threading remains on the Python header's
+`Py_GIL_DISABLED`, which is orthogonal to version and platform.
+
+`common.h` defines the contract: when CMake does not inject the macros (IDEs,
+standalone builds), it falls back to deriving them from `PY_MAJOR_VERSION` /
+`PY_MINOR_VERSION`, and it raises a compile-time error if the injected value
+does not match the Python headers (catches stale CMake caches). All shim logic
+lives in `common.h` / `common.c` plus the `Py_mod_*` slot guards in `module.c`;
+the rest of the extension targets the Python 3.8 C API baseline.
+
 ## Python version support
 
 `requires-python` is `>=3.8` — Python 3.8 is the last CPython with official

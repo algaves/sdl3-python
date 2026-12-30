@@ -28,6 +28,21 @@ if(NOT PYTHON_VERSION_RESULT EQUAL 0)
   message(FATAL_ERROR "Could not determine the running Python version")
 endif()
 
+# Numeric encoding: major * 100 + minor, e.g. 3.8 -> 308, 3.14 -> 314.
+string(REGEX MATCH "^([0-9]+)\\.([0-9]+)" _ "${PYTHON_VERSION}")
+math(EXPR PYSDL3_PY_VERSION "${CMAKE_MATCH_1} * 100 + ${CMAKE_MATCH_2}")
+
+# Platform: exactly one OS macro is defined to 1.
+if(WIN32)
+  set(PYSDL3_OS_DEFINE PYSDL3_OS_WINDOWS)
+elseif(APPLE AND NOT IOS)
+  set(PYSDL3_OS_DEFINE PYSDL3_OS_MACOS)
+elseif(EMSCRIPTEN)
+  set(PYSDL3_OS_DEFINE PYSDL3_OS_EMSCRIPTEN)
+elseif(UNIX)
+  set(PYSDL3_OS_DEFINE PYSDL3_OS_UNIX)
+endif()
+
 if(EXISTS "${PYTHON_INCLUDE_DIR}/Python.h")
   set(PYTHON_HEADER_DIR "${PYTHON_INCLUDE_DIR}")
 else()
@@ -83,6 +98,10 @@ add_library(_sdl3 MODULE ${SDL3_NATIVE_SOURCES})
 target_include_directories(_sdl3 PRIVATE "${PYTHON_HEADER_DIR}")
 target_link_libraries(_sdl3 PRIVATE SDL3::SDL3-static)
 set_target_properties(_sdl3 PROPERTIES PREFIX "" SUFFIX "${EXT_SUFFIX}")
+# Inject version/platform detection into the C code.
+target_compile_definitions(_sdl3 PRIVATE
+  PYSDL3_PY_VERSION=${PYSDL3_PY_VERSION}
+  ${PYSDL3_OS_DEFINE}=1)
 # The extension sources use C99/C11 features (designated initializers,
 # compound literals); MSVC needs the standard to be selected explicitly.
 set_target_properties(_sdl3 PROPERTIES

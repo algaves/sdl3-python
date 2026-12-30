@@ -6,7 +6,7 @@
    capsule attribute. The capsule holds a strong reference to the module, which
    reproduces the lifetime semantics of a module-bound heap type (the type keeps
    the module — and therefore its state — alive for as long as instances exist). */
-#if PY_VERSION_HEX < 0x03090000
+#if PYSDL3_PY_BEFORE(3, 9)
 typedef struct {
     ModuleState *state;
     PyObject *module; /* strong reference */
@@ -29,7 +29,7 @@ pysdl3_state_box_free(PyObject *capsule)
 PyObject *
 pysdl3_type_from_module(PyObject *module, PyType_Spec *spec)
 {
-#if PY_VERSION_HEX >= 0x03090000
+#if PYSDL3_PY_AT_LEAST(3, 9)
     return PyType_FromModuleAndSpec(module, spec, NULL);
 #else
     PyObject *type = PyType_FromSpec(spec);
@@ -79,7 +79,7 @@ pysdl3_state_from_module(PyObject *module)
 ModuleState *
 pysdl3_state(PyObject *self)
 {
-#if PY_VERSION_HEX >= 0x03090000
+#if PYSDL3_PY_AT_LEAST(3, 9)
     ModuleState *st = (ModuleState *)PyType_GetModuleState(Py_TYPE(self));
     if (!st) {
         PyErr_SetString(PyExc_SystemError, "sdl3 module state is unavailable");

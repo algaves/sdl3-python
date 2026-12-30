@@ -7,6 +7,22 @@
 #include <stdio.h>
 #include <SDL3/SDL.h>
 
+/*
+ * Version/platform compatibility macros (injected by CMake, with fallback for
+ * standalone builds, clang-tidy without a build dir, and IDEs). The numeric
+ * encoding is major * 100 + minor: 3.8 -> 308, 3.14 -> 314. Comparisons use
+ * PYSDL3_PY_AT_LEAST / PYSDL3_PY_BEFORE; platform code checks exactly one
+ * PYSDL3_OS_* macro (the others remain undefined). Free-threading stays on the
+ * Python header's Py_GIL_DISABLED, which is orthogonal to version and platform.
+ */
+#ifndef PYSDL3_PY_VERSION
+#define PYSDL3_PY_VERSION (PY_MAJOR_VERSION * 100 + PY_MINOR_VERSION)
+#elif PYSDL3_PY_VERSION != (PY_MAJOR_VERSION * 100 + PY_MINOR_VERSION)
+#error "PYSDL3_PY_VERSION does not match the Python headers; reconfigure the CMake build dir"
+#endif
+#define PYSDL3_PY_AT_LEAST(major, minor) (PYSDL3_PY_VERSION >= (major) * 100 + (minor))
+#define PYSDL3_PY_BEFORE(major, minor)   (!PYSDL3_PY_AT_LEAST(major, minor))
+
 /* Per-module state (PEP 489 multi-phase init). Everything formerly global
    lives here, so a free-threaded interpreter can run without the GIL once
    Py_mod_gil declares support. */
@@ -93,7 +109,7 @@ int sdl_keycodes_module(PyObject *m);
  * against the C API available in Python 3.8, the oldest supported version.
  */
 
-#if PY_VERSION_HEX < 0x030A0000
+#if PYSDL3_PY_BEFORE(3, 10)
 /* Py_NewRef() was added in Python 3.10. */
 static inline PyObject *
 Py_NewRef(PyObject *obj)

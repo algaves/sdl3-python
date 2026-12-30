@@ -67,10 +67,10 @@ static struct PyModuleDef sdl3_module = {
     .m_free = sdl3_free,
     .m_slots =
         (PyModuleDef_Slot[]){
-#if PY_VERSION_HEX >= 0x030D0000
+#if PYSDL3_PY_AT_LEAST(3, 13)
             {Py_mod_gil, Py_MOD_GIL_NOT_USED},
 #endif
-#if PY_VERSION_HEX >= 0x030C0000
+#if PYSDL3_PY_AT_LEAST(3, 12)
             /* SDL is process-global: init/quit from several interpreters would
            conflict, so reject subinterpreters instead of corrupting state. */
             {Py_mod_multiple_interpreters, Py_MOD_MULTIPLE_INTERPRETERS_NOT_SUPPORTED},
