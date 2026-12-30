@@ -5,11 +5,13 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "py-sdl3"
 version = "0.1.0"
-requires-python = ">=3.10"
+requires-python = ">=3.8"
 description = "Python bindings for SDL3 3.4"
 dependencies = []
 classifiers = [
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.8",
+    "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
@@ -26,7 +28,8 @@ dev = ["mypy==1.14.1", "ruff>=0.17", "pytest>=7"]
 docs = ["sphinx>=9", "sphinx-rtd-theme>=3.1", "sphinx-autobuild>=2024.10.3"]
 
 [tool.ruff]
-target-version = "py310"
+# No explicit target-version: inferred from `project.requires-python` (>=3.8),
+# which is the single source of truth for the minimum supported interpreter.
 line-length = 100
 
 [tool.ruff.lint]
@@ -35,10 +38,12 @@ ignore = ["ANN401", "PLR0913", "PLR0911", "PLR0912", "PLR0915", "COM812"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["PLR2004"]
-"examples/**" = ["PLR2004"]
+# Examples keep nested `with` statements (SIM117) for Python 3.8 support:
+# a parenthesized multi-context `with` needs 3.9+ and would not fit one line.
+"examples/**" = ["PLR2004", "SIM117"]
 
 [tool.mypy]
-python_version = "3.10"
+python_version = "3.8"
 strict = true
 files = ["src/sdl3"]
 

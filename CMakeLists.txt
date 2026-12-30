@@ -80,3 +80,27 @@ add_library(_sdl3 MODULE ${SDL3_NATIVE_SOURCES})
 target_include_directories(_sdl3 PRIVATE "${PYTHON_HEADER_DIR}")
 target_link_libraries(_sdl3 PRIVATE SDL3::SDL3-static)
 set_target_properties(_sdl3 PROPERTIES PREFIX "" SUFFIX "${EXT_SUFFIX}")
+# The extension sources use C99/C11 features (designated initializers,
+# compound literals); MSVC needs the standard to be selected explicitly.
+set_target_properties(_sdl3 PROPERTIES
+  C_STANDARD 11
+  C_STANDARD_REQUIRED ON
+)
+# setup.py points CMAKE_LIBRARY_OUTPUT_DIRECTORY at its build temp and copies
+# the built module from there. On Windows a MODULE target is a DLL (runtime
+# output), and multi-config generators append a configuration subdirectory to
+# CMAKE_*_OUTPUT_DIRECTORY unless the per-config property is set, so pin every
+# output path to the requested directory explicitly.
+if(CMAKE_LIBRARY_OUTPUT_DIRECTORY)
+  set(_pysdl3_out "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}")
+  set_target_properties(_sdl3 PROPERTIES
+    LIBRARY_OUTPUT_DIRECTORY "${_pysdl3_out}"
+    RUNTIME_OUTPUT_DIRECTORY "${_pysdl3_out}"
+  )
+  foreach(_cfg IN ITEMS DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
+    set_target_properties(_sdl3 PROPERTIES
+      "LIBRARY_OUTPUT_DIRECTORY_${_cfg}" "${_pysdl3_out}"
+      "RUNTIME_OUTPUT_DIRECTORY_${_cfg}" "${_pysdl3_out}"
+    )
+  endforeach()
+endif()

@@ -557,7 +557,7 @@ sdl_video_module(PyObject *m)
     if (!st) {
         return -1;
     }
-    st->t_window = PyType_FromModuleAndSpec(m, &Window_spec, NULL);
+    st->t_window = pysdl3_type_from_module(m, &Window_spec);
     if (!st->t_window) {
         return -1;
     }

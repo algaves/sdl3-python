@@ -342,7 +342,7 @@ sdl_events_module(PyObject *m)
     if (!st) {
         return -1;
     }
-    st->t_event = PyType_FromModuleAndSpec(m, &(PyType_Spec){
+    st->t_event = pysdl3_type_from_module(m, &(PyType_Spec){
         "sdl3.Event",
         sizeof(SdlEventObject),
         0,
@@ -353,14 +353,14 @@ sdl_events_module(PyObject *m)
             {Py_tp_new, PyType_GenericNew},
             {0, NULL},
         },
-    }, NULL);
+    });
     if (!st->t_event) {
         return -1;
     }
     if (PyModule_AddObjectRef(m, "Event", st->t_event) < 0) {
         return -1;
     }
-    st->t_event_iterator = PyType_FromModuleAndSpec(m, &EventIterator_spec, NULL);
+    st->t_event_iterator = pysdl3_type_from_module(m, &EventIterator_spec);
     if (!st->t_event_iterator) {
         return -1;
     }

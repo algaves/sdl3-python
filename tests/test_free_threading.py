@@ -1,10 +1,12 @@
 """Free-threading tests: only meaningful on a GIL-disabled CPython build."""
 
+from __future__ import annotations
+
 import contextlib
 import os
 import sys
 import threading
-from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -12,6 +14,9 @@ os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 
 import sdl3
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 def _is_free_threaded() -> bool:

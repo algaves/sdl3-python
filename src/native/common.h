@@ -3,6 +3,7 @@
 
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <SDL3/SDL.h>
 
@@ -44,7 +45,11 @@ typedef struct {
 
 /* Module state accessors; return NULL with an exception set on failure. */
 ModuleState *pysdl3_state_from_module(PyObject *module);
-ModuleState *pysdl3_state(PyObject *self); /* instance -> PyType_GetModuleState */
+ModuleState *pysdl3_state(PyObject *self); /* instance -> owning module state */
+
+/* Create a heap type bound to `module`'s ModuleState (see common.c).
+   Every type in this extension must be created through this wrapper. */
+PyObject *pysdl3_type_from_module(PyObject *module, PyType_Spec *spec);
 
 /* Must be called while the lock is held: copies SDL_GetError() into buf. */
 void pysdl3_capture_error(char *buf, size_t size);
@@ -81,7 +86,25 @@ int sdl_joystick_module(PyObject *m);
 int sdl_keyboard_module(PyObject *m);
 int sdl_keycodes_module(PyObject *m);
 
-#if PY_VERSION_HEX < 0x030D0000
+/*
+ * Python version compatibility shims.
+ *
+ * Keep ALL interpreter-version-dependent C API differences here (plus the
+ * Py_mod_* slot guards in module.c). The rest of the extension is written
+ * against the C API available in Python 3.8, the oldest supported version.
+ */
+
+#if PY_VERSION_HEX < 0x030A0000
+/* Py_NewRef() was added in Python 3.10. */
+static inline PyObject *
+Py_NewRef(PyObject *obj)
+{
+    Py_INCREF(obj);
+    return obj;
+}
+
+/* PyModule_AddObjectRef() was added in Python 3.10. PyModule_AddObject()
+   steals the reference only on success, so roll ours back on failure. */
 static inline int
 PyModule_AddObjectRef(PyObject *mod, const char *name, PyObject *value)
 {

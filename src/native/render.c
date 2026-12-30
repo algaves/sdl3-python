@@ -544,7 +544,7 @@ sdl_render_module(PyObject *m)
     if (!st) {
         return -1;
     }
-    st->t_renderer = PyType_FromModuleAndSpec(m, &Renderer_spec, NULL);
+    st->t_renderer = pysdl3_type_from_module(m, &Renderer_spec);
     if (!st->t_renderer) {
         return -1;
     }

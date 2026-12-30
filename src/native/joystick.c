@@ -971,15 +971,15 @@ sdl_joystick_module(PyObject *m)
     if (!st) {
         return -1;
     }
-    st->t_device_sequence = PyType_FromModuleAndSpec(m, &DeviceSeq_spec, NULL);
+    st->t_device_sequence = pysdl3_type_from_module(m, &DeviceSeq_spec);
     if (!st->t_device_sequence) {
         return -1;
     }
-    st->t_joystick = PyType_FromModuleAndSpec(m, &Joystick_spec, NULL);
+    st->t_joystick = pysdl3_type_from_module(m, &Joystick_spec);
     if (!st->t_joystick) {
         return -1;
     }
-    st->t_gamepad = PyType_FromModuleAndSpec(m, &Gamepad_spec, NULL);
+    st->t_gamepad = pysdl3_type_from_module(m, &Gamepad_spec);
     if (!st->t_gamepad) {
         return -1;
     }

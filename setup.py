@@ -31,8 +31,18 @@ class CMakeBuildExt(build_ext):
             ],
             check=True,
         )
+        # --config selects the Release configuration on multi-config
+        # generators (Visual Studio); single-config generators ignore it.
         subprocess.run(
-            ["cmake", "--build", str(build_dir), "-j", str(os.cpu_count() or 2)],
+            [
+                "cmake",
+                "--build",
+                str(build_dir),
+                "--config",
+                "Release",
+                "-j",
+                str(os.cpu_count() or 2),
+            ],
             check=True,
         )
 

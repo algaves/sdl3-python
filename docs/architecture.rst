@@ -32,6 +32,19 @@ Typing
 ``src/sdl3/_sdl3.pyi`` holds manual type stubs for the C extension so mypy
 strict mode can check code using ``sdl3``.
 
+Python version compatibility
+----------------------------
+
+The oldest supported interpreter is Python 3.8 (the last CPython release that
+supports Windows 7). Version-dependent C API differences are kept in a single
+place: the compatibility shims in ``src/native/common.h`` / ``common.c``
+(``Py_NewRef``, ``PyModule_AddObjectRef``, heap types bound to module state)
+and the ``Py_mod_*`` slot guards in ``module.c``. Everything else targets the
+3.8 C API, and Ruff and mypy are configured against the same floor via
+``project.requires-python``. Free-threading declarations compile only where
+the interpreter provides the slots (3.13+), and the module lock discipline
+works the same on GIL builds.
+
 Threading and module state
 --------------------------
 

@@ -4,7 +4,8 @@ Installation
 Requirements
 ------------
 
-* Python 3.8 or newer.
+* Python 3.8 or newer (3.8.10 for Windows 7 — the last official CPython
+  release supporting it).
 * CMake >= 3.16 and a C11-capable compiler (GCC, Clang, or MSVC).
 * Network access on the first build: SDL3 3.4.22 is fetched as a static
   library via CMake ``FetchContent``.

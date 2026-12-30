@@ -340,7 +340,7 @@ sdl_audio_module(PyObject *m)
     if (!st) {
         return -1;
     }
-    st->t_audio_device = PyType_FromModuleAndSpec(m, &AudioDevice_spec, NULL);
+    st->t_audio_device = pysdl3_type_from_module(m, &AudioDevice_spec);
     if (!st->t_audio_device) {
         return -1;
     }
