@@ -5,11 +5,31 @@ py-sdl3
 closely: functions, classes, and constants keep their SDL names (with the
 ``SDL_`` prefix removed), and errors raise :class:`sdl3.SdlError`.
 
+Highlights
+----------
+
+* **One package, no DLL wrangling** — SDL3 3.4.22 is fetched and linked
+  statically by CMake during installation.
+* **Pythonic surface** — context managers, properties, an event iterator
+  (``poll_events()``), ``get_keyboard_state()`` returning a set of keys.
+* **Wide version support** — one code base from CPython 3.8 (including
+  Windows 7) through free-threaded 3.14t/3.15t, with the GIL left disabled.
+* **Batteries included** — a complete playable Pong example using only the
+  core API.
+
 .. toctree::
    :maxdepth: 2
    :caption: Contents:
 
    install
    quickstart
+   examples
    architecture
    api
+   development
+
+Indices and searches
+--------------------
+
+* :ref:`genindex`
+* :ref:`search`

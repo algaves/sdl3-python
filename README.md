@@ -18,9 +18,12 @@ via CMake. A C compiler and CMake 3.16+ are required.
 ruff check .
 mypy
 pytest
-make -C docs html   # with the venv active, so sphinx-build is on PATH
-make -C docs livehtml  # live-reload preview at http://127.0.0.1:8000
+make -C docs html        # uses .venv-docs (sphinx needs Python >=3.13; project .venv is 3.8)
+make -C docs livehtml    # live-reload preview at http://127.0.0.1:8000
 ```
+
+Docs venv setup (once): `uv venv --python 3.15 .venv-docs && uv pip install
+--python .venv-docs/bin/python -e ".[docs]"`.
 
 ## C code style
 

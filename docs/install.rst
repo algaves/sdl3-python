@@ -30,7 +30,15 @@ Extras
    pip install -e ".[dev]"     # test and type-checking tools
    pip install -e ".[docs]"    # Sphinx 9.2 + sphinx-rtd-theme 3.1.1
 
-The ``docs`` extra requires a modern Python (>= 3.13).
+The ``docs`` extra requires a modern Python (>= 3.13); a common setup is a
+separate venv for it:
+
+.. code-block:: console
+
+   uv venv --python 3.15 .venv-docs
+   uv pip install --python .venv-docs/bin/python -e ".[docs]"
+   make -C docs html        # static build into docs/_build/html
+   make -C docs livehtml    # live server at http://127.0.0.1:8000
 
 Headless testing
 ----------------

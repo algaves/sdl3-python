@@ -4,8 +4,16 @@ SPHINXOPTS    ?=
 SOURCEDIR     = .
 BUILDDIR      = _build
 
-# Prefer the project venv so targets work without activating it.
+# Prefer a dedicated docs venv (sphinx>=9 needs Python >=3.11, while the
+# project .venv may be on an older interpreter), then the project venv.
+DOCS_VENV := $(abspath ../.venv-docs)
 VENV := $(abspath ../.venv)
+ifneq (,$(wildcard $(DOCS_VENV)/bin/sphinx-build))
+  SPHINXBUILD ?= $(DOCS_VENV)/bin/sphinx-build
+endif
+ifneq (,$(wildcard $(DOCS_VENV)/bin/sphinx-autobuild))
+  SPHINXAUTOBUILD ?= $(DOCS_VENV)/bin/sphinx-autobuild
+endif
 ifneq (,$(wildcard $(VENV)/bin/sphinx-build))
   SPHINXBUILD ?= $(VENV)/bin/sphinx-build
 endif
