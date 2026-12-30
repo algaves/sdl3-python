@@ -283,11 +283,6 @@ DeviceSeq_item(PyObject *self_obj, Py_ssize_t index)
     return PyLong_FromLongLong(value);
 }
 
-static PySequenceMethods DeviceSeq_as_sequence = {
-    .sq_length = DeviceSeq_length,
-    .sq_item = DeviceSeq_item,
-};
-
 static void
 DeviceSeq_dealloc(PyObject *self_obj)
 {

@@ -464,7 +464,6 @@ Renderer_enter(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
     }
     const char *errmsg = NULL;
     PyObject *to_unref = NULL;
-    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
     SDL_Renderer *ren = renderer_state((RendererObject *)self_obj, st, &errmsg, &to_unref);
     PYSDL3_UNLOCK(st);
