@@ -51,18 +51,6 @@ sdl3.quit()
 
 Runnable demos for every module live in `examples/`.
 
-## Modules
-
-| Module | Description | CMake flag |
-|---|---|---|
-| `sdl3` | Windows, renderer, surfaces/textures, events, audio, input | built-in |
-| `sdl3.image` | Image loading (PNG, JPEG, SVG, GIF) and PNG saving | `PYSDL3_WITH_IMAGE=ON` |
-| `sdl3.ttf` | TrueType fonts (`Font`) and text rendering | `PYSDL3_WITH_TTF=ON` |
-| `sdl3.mixer` | Audio mixing (`Mixer`, `Audio`, `Track`) | `PYSDL3_WITH_MIXER=ON` |
-| `sdl3.net` | TCP (`Server`/`Stream`), UDP (`DatagramSocket`), DNS | `PYSDL3_WITH_NET=ON` |
-| `sdl3.gpu` | `Device`, `Shader`, driver/capability queries | built-in |
-| `sdl3.shadercross` | HLSL/SPIR-V compilation, transpilation, reflection | `PYSDL3_WITH_SHADERCROSS=ON` (default `OFF`) |
-
 ## Development
 
 ```sh
