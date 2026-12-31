@@ -28,8 +28,12 @@ class CMakeBuildExt(build_ext):
         build_temp = Path(self.build_temp).resolve()
         suffix = sysconfig.get_config_var("EXT_SUFFIX") or ".so"
         extra_cmake_args = shlex.split(os.environ.get("CMAKE_ARGS", ""), posix=os.name != "nt")
-        if os.name == "nt" and sysconfig.get_platform() == "win32" and "-A" not in extra_cmake_args:
-            extra_cmake_args = ["-A", "Win32", *extra_cmake_args]
+        if os.name == "nt" and "-A" not in extra_cmake_args:
+            plat = sysconfig.get_platform()
+            if plat == "win32":
+                extra_cmake_args = ["-A", "Win32", *extra_cmake_args]
+            elif plat == "win-arm64":
+                extra_cmake_args = ["-A", "ARM64", *extra_cmake_args]
 
         cache_file = build_dir / "CMakeCache.txt"
         if cache_file.exists():

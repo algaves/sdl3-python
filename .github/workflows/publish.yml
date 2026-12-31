@@ -1,11 +1,14 @@
-# Build source distribution and precompiled platform wheels via a matrix, then
-# upload them to both PyPI (Trusted Publishing / OIDC) and the GitHub Release.
+# Build source distribution (for Linux/macOS source installs) and precompiled
+# Windows wheels via a matrix, then upload them to both PyPI (Trusted
+# Publishing / OIDC) and the GitHub Release.
 #
 # Target matrix:
 #   - macOS: source-only (sdist)
-#   - Linux: Python 3.10–3.15 on glibc (manylinux) and musl (musllinux),
-#            for x86_64, i686, and aarch64
-#   - Windows: 32-bit (x86) Python 3.8–3.15, 64-bit (AMD64) Python 3.10–3.15
+#   - Linux: source-only (sdist)
+#   - Windows:
+#       * x86 (32-bit): Python 3.8–3.15
+#       * AMD64 (64-bit): Python 3.10–3.15
+#       * ARM64: Python 3.11–3.15 (first CPython version with official ARM64 builds)
 name: publish
 
 on:
@@ -54,71 +57,42 @@ jobs:
 
   build-wheels:
     name: wheels (${{ matrix.label }})
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-latest
     strategy:
       fail-fast: false
       matrix:
         include:
-          # Linux glibc (manylinux) — Python 3.10–3.15
-          - label: linux-glibc-x86_64
-            os: ubuntu-24.04
-            arch: x86_64
-            cibw_version: "4.4.0"
-            cibw_build: "cp310-manylinux_x86_64 cp311-manylinux_x86_64 cp312-manylinux_x86_64 cp313-manylinux_x86_64 cp314-manylinux_x86_64 cp315-manylinux_x86_64"
-            manylinux_x86_64_image: manylinux_2_28
-          - label: linux-glibc-i686
-            os: ubuntu-24.04
-            arch: i686
-            cibw_version: "4.4.0"
-            cibw_build: "cp310-manylinux_i686 cp311-manylinux_i686 cp312-manylinux_i686 cp313-manylinux_i686 cp314-manylinux_i686 cp315-manylinux_i686"
-            manylinux_i686_image: manylinux2014
-          - label: linux-glibc-aarch64
-            os: ubuntu-24.04-arm
-            arch: aarch64
-            cibw_version: "4.4.0"
-            cibw_build: "cp310-manylinux_aarch64 cp311-manylinux_aarch64 cp312-manylinux_aarch64 cp313-manylinux_aarch64 cp314-manylinux_aarch64 cp315-manylinux_aarch64"
-            manylinux_aarch64_image: manylinux_2_28
-
-          # Linux musl (musllinux) — Python 3.10–3.15
-          - label: linux-musl-x86_64
-            os: ubuntu-24.04
-            arch: x86_64
-            cibw_version: "4.4.0"
-            cibw_build: "cp310-musllinux_x86_64 cp311-musllinux_x86_64 cp312-musllinux_x86_64 cp313-musllinux_x86_64 cp314-musllinux_x86_64 cp315-musllinux_x86_64"
-          - label: linux-musl-i686
-            os: ubuntu-24.04
-            arch: i686
-            cibw_version: "4.4.0"
-            cibw_build: "cp310-musllinux_i686 cp311-musllinux_i686 cp312-musllinux_i686 cp313-musllinux_i686 cp314-musllinux_i686 cp315-musllinux_i686"
-          - label: linux-musl-aarch64
-            os: ubuntu-24.04-arm
-            arch: aarch64
-            cibw_version: "4.4.0"
-            cibw_build: "cp310-musllinux_aarch64 cp311-musllinux_aarch64 cp312-musllinux_aarch64 cp313-musllinux_aarch64 cp314-musllinux_aarch64 cp315-musllinux_aarch64"
-
           # Windows 32-bit (x86) — Python 3.8–3.9 via cibuildwheel 2.23.3
           - label: windows-x86-py38-39
-            os: windows-latest
             arch: x86
+            cmake_arch: Win32
             vcpkg_triplet: x86-windows
             cibw_version: "2.23.3"
             cibw_build: "cp38-win32 cp39-win32"
 
           # Windows 32-bit (x86) — Python 3.10–3.15
           - label: windows-x86-py310-315
-            os: windows-latest
             arch: x86
+            cmake_arch: Win32
             vcpkg_triplet: x86-windows
             cibw_version: "4.4.0"
             cibw_build: "cp310-win32 cp311-win32 cp312-win32 cp313-win32 cp314-win32 cp315-win32"
 
           # Windows 64-bit (AMD64) — Python 3.10–3.15
           - label: windows-amd64-py310-315
-            os: windows-latest
             arch: AMD64
+            cmake_arch: x64
             vcpkg_triplet: x64-windows
             cibw_version: "4.4.0"
             cibw_build: "cp310-win_amd64 cp311-win_amd64 cp312-win_amd64 cp313-win_amd64 cp314-win_amd64 cp315-win_amd64"
+
+          # Windows ARM64 — Python 3.11–3.15
+          - label: windows-arm64-py311-315
+            arch: ARM64
+            cmake_arch: ARM64
+            vcpkg_triplet: arm64-windows
+            cibw_version: "4.4.0"
+            cibw_build: "cp311-win_arm64 cp312-win_arm64 cp313-win_arm64 cp314-win_arm64 cp315-win_arm64"
 
     steps:
       - uses: actions/checkout@v5
@@ -127,12 +101,11 @@ jobs:
           python-version: "3.13"
 
       - name: Install Windows build dependencies
-        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install "libpng:${{ matrix.vcpkg_triplet }}" "freetype:${{ matrix.vcpkg_triplet }}"
           $toolchain = (Join-Path $env:VCPKG_INSTALLATION_ROOT 'scripts/buildsystems/vcpkg.cmake') -replace '\\', '/'
-          "CMAKE_ARGS=-DCMAKE_TOOLCHAIN_FILE=$toolchain -DVCPKG_TARGET_TRIPLET=${{ matrix.vcpkg_triplet }}" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "CMAKE_ARGS=-A ${{ matrix.cmake_arch }} -DCMAKE_TOOLCHAIN_FILE=$toolchain -DVCPKG_TARGET_TRIPLET=${{ matrix.vcpkg_triplet }}" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Install cibuildwheel
         shell: bash
@@ -142,15 +115,8 @@ jobs:
         shell: bash
         env:
           CIBW_BUILD: ${{ matrix.cibw_build }}
-          CIBW_ARCHS_LINUX: ${{ matrix.arch }}
           CIBW_ARCHS_WINDOWS: ${{ matrix.arch }}
-          CIBW_MANYLINUX_X86_64_IMAGE: ${{ matrix.manylinux_x86_64_image || 'manylinux_2_28' }}
-          CIBW_MANYLINUX_I686_IMAGE: ${{ matrix.manylinux_i686_image || 'manylinux2014' }}
-          CIBW_MANYLINUX_AARCH64_IMAGE: ${{ matrix.manylinux_aarch64_image || 'manylinux_2_28' }}
           CIBW_BUILD_VERBOSITY: 1
-          # Support Alpine (musllinux: apk), AlmaLinux 8 (manylinux_2_28: dnf),
-          # and CentOS 7 (manylinux2014_i686: yum).
-          CIBW_BEFORE_ALL_LINUX: "sh scripts/cibw_before_all_linux.sh"
           CIBW_ENVIRONMENT_WINDOWS: CMAKE_ARGS="${{ env.CMAKE_ARGS }}"
           CIBW_TEST_SKIP: "*"
         run: python -m cibuildwheel --output-dir dist .
