@@ -7,8 +7,14 @@ Requirements
 * Python 3.8 or newer (3.8.10 for Windows 7 — the last official CPython
   release supporting it).
 * CMake >= 3.16 and a C11-capable compiler (GCC, Clang, or MSVC).
-* Network access on the first build: SDL3 3.4.22 is fetched as a static
-  library via CMake ``FetchContent``.
+* Network access on the first build: SDL3 3.4.22 and the default satellite
+  libraries (SDL3_image 3.4.10, SDL3_ttf 3.2.2, SDL3_mixer 3.2.6, SDL3_net
+  3.2.0) are fetched as static libraries via CMake ``FetchContent``.
+* Development libraries for building the default satellite modules: libpng
+  and FreeType (for SDL3_image and SDL3_ttf; on Debian/Ubuntu
+  ``libpng-dev libfreetype-dev``). SDL3_mixer is built with only built-in
+  WAVE/AIFF/VOC/AU decoding, and SDL3_net has no external dependencies. The
+  resulting extension links libpng and FreeType dynamically at runtime.
 
 From source
 -----------
@@ -18,9 +24,31 @@ From source
    pip install -e .
 
 The ``setuptools`` custom ``build_ext`` runs CMake, which fetches and builds
-SDL3 3.4.22 statically and links it into the ``sdl3._sdl3`` C extension. If
-``Python.h`` is not installed on the system, the build automatically fetches
-the matching CPython headers.
+SDL3 3.4.22 statically and links it into the native :mod:`sdl3` package
+initializer (``sdl3/__init__<EXT_SUFFIX>``). There is no separately importable
+C extension module. If ``Python.h`` is not installed on the system, the build
+automatically fetches the matching CPython headers.
+
+CMake build options
+-------------------
+
+The satellite bindings are controlled by ``-DPYSDL3_WITH_<NAME>=ON|OFF`` (pass
+these via ``CMAKE_ARGS`` when installing):
+
+============================ ========= =========================================
+Option                       Default   Module
+============================ ========= =========================================
+``PYSDL3_WITH_IMAGE``        ``ON``    ``sdl3.image`` (SDL3_image)
+``PYSDL3_WITH_TTF``          ``ON``    ``sdl3.ttf`` (SDL3_ttf)
+``PYSDL3_WITH_MIXER``        ``ON``    ``sdl3.mixer`` (SDL3_mixer)
+``PYSDL3_WITH_NET``          ``ON``    ``sdl3.net`` (SDL3_net)
+``PYSDL3_WITH_SHADERCROSS``  ``OFF``   ``sdl3.shadercross`` (SDL_shadercross)
+============================ ========= =========================================
+
+``sdl3.shadercross`` is opt-in because SDL_shadercross has no release tags and
+requires large vendored submodules (SPIRV-Cross, SPIRV-Tools, SPIRV-Headers,
+and DXC). If a satellite module is not built, importing it or accessing it as
+``sdl3.<module>`` raises an ``ImportError`` explaining how to rebuild.
 
 Extras
 ------

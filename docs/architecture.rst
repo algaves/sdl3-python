@@ -4,9 +4,14 @@ Architecture
 Package layout
 --------------
 
-``src/sdl3/__init__.py`` is a thin Python shim that re-exports everything from
-the C extension ``sdl3._sdl3`` (the compiled module named ``_sdl3`` inside the
-``sdl3`` package).
+``src/sdl3/`` is itself a native package: its initializer is the compiled C
+module ``__init__<EXT_SUFFIX>``. There is no ``__init__.py`` and no
+separately importable C extension module; ``import sdl3`` loads the package
+initializer directly. During initialization it registers the core API, imports
+the compiled satellite wrappers, removes their raw backing names from the
+package namespace, and builds ``sdl3.__all__``. Accessing a satellite that was
+not compiled in goes through a small ``__getattr__`` hook, which imports its
+wrapper and surfaces the wrapper's clear ``ImportError``.
 
 Native sources live in ``src/native/``:
 
@@ -14,11 +19,27 @@ Native sources live in ``src/native/``:
 * ``init.c`` — ``init``, ``quit``, ``get_version``, ``get_platform``
 * ``events.c`` — ``Event`` and event queue functions
 * ``video.c`` — ``Window``
-* ``render.c`` — ``Renderer``
+* ``render.c`` — ``Renderer``, texture drawing helpers
+* ``surface.c`` — ``Surface`` and ``Texture`` wrapper types
 * ``audio.c`` — ``AudioDevice``
 * ``joystick.c`` — ``Joystick``, ``Gamepad``, ``get_joysticks``, ``get_gamepads``
 * ``keycodes.c`` — the ``SDLK_*`` key code constants
+* ``image.c`` — ``sdl3.image`` (SDL3_image)
+* ``ttf.c`` — ``sdl3.ttf`` (``Font``, SDL3_ttf)
+* ``mixer.c`` — ``sdl3.mixer`` (``Mixer``, ``Audio``, ``Track``, SDL3_mixer)
+* ``net.c`` — ``sdl3.net`` (``Address``, ``Stream``, ``Server``,
+  ``DatagramSocket``, SDL3_net)
+* ``gpu.c`` — ``sdl3.gpu`` (``Device``, ``Shader``, SDL_gpu)
+* ``shadercross.c`` — optional ``sdl3.shadercross`` bindings
 * ``module.c`` — module definition and type registration
+
+Satellite Python wrappers live alongside the native package initializer as
+``src/sdl3/{image,ttf,mixer,net,gpu,shadercross}.py``; each re-exports the
+symbols implemented by the same compiled initializer and raises a clear
+``ImportError`` when the corresponding ``PYSDL3_HAS_*`` build flag is absent.
+The raw satellite backing names are removed from the ``sdl3`` namespace after
+the wrappers are loaded, so the public API is ``sdl3.image`` etc. rather than
+flat ``sdl3.image_load``-style names.
 
 Errors
 ------
@@ -29,8 +50,10 @@ message from ``SDL_GetError()``.
 Typing
 ------
 
-``src/sdl3/_sdl3.pyi`` holds manual type stubs for the C extension so mypy
-strict mode can check code using ``sdl3``.
+``src/sdl3/__init__.pyi`` and
+``src/sdl3/{image,ttf,mixer,net,gpu,shadercross}.pyi`` hold manual type stubs
+for the public package surface so mypy strict mode can check code using
+``sdl3`` and its satellite submodules.
 
 Python version compatibility
 ----------------------------
@@ -76,7 +99,22 @@ Build flow
 ----------
 
 ``setup.py`` defines a custom ``setuptools`` ``build_ext`` that invokes CMake.
-CMake fetches SDL3 3.4.22 with ``FetchContent`` and builds it statically; the
-linked extension is placed in ``src/sdl3/`` as ``_sdl3<EXT_SUFFIX>`` (for
-example ``_sdl3.cpython-314-x86_64-linux-gnu.so``). If ``Python.h`` is missing,
-the build fetches the CPython headers automatically.
+CMake fetches SDL3 3.4.22 with ``FetchContent`` and builds it statically,
+together with the default satellite libraries (SDL3_image 3.4.10,
+SDL3_ttf 3.2.2, SDL3_mixer 3.2.6, SDL3_net 3.2.0). These share the single
+static SDL3 instance and are linked into one native package initializer placed
+in ``src/sdl3/`` as ``__init__<EXT_SUFFIX>`` (for example
+``__init__.cpython-314-x86_64-linux-gnu.so``). SDL3_image and SDL3_ttf use system
+libpng and FreeType (``SDL*_VENDORED=OFF``); SDL3_mixer is built without
+external codec libraries; SDL3_net has no external dependencies. If
+``Python.h`` is missing, the build fetches the CPython headers automatically.
+
+CMake options ``PYSDL3_WITH_IMAGE``, ``PYSDL3_WITH_TTF``, ``PYSDL3_WITH_MIXER``,
+and ``PYSDL3_WITH_NET`` default to ``ON``. ``PYSDL3_WITH_SHADERCROSS`` defaults
+to ``OFF`` because SDL_shadercross has no release tags and requires large
+vendored submodules (SPIRV-Cross, SPIRV-Tools, SPIRV-Headers, DXC). When
+enabled, the extension defines ``PYSDL3_HAS_SHADERCROSS`` and registers the
+shader compilation/reflection functions; otherwise ``sdl3.shadercross`` raises
+a clear ``ImportError`` when accessed or imported. Disabled satellite modules
+are omitted from the initializer so the corresponding wrapper reports that it
+was not built.

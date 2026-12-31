@@ -1,33 +1,43 @@
 API reference
 =============
 
-All public symbols are exposed from the ``sdl3`` package by the C extension
-``sdl3._sdl3``. C module functions and methods carry docstrings, so autodoc
-generates their signatures and descriptions directly from the extension.
+The ``py-sdl3`` public API is exposed exclusively from the :mod:`sdl3` package
+and its satellite submodules. The compiled C bindings are private
+implementation details loaded as part of the package itself, not as a
+separately importable extension module. Reference pages are organized by
+category:
 
-.. automodule:: sdl3
-   :members:
-   :undoc-members:
-   :show-inheritance:
+.. list-table::
+   :header-rows: 1
+   :widths: 22 78
 
-Module functions include :func:`sdl3.init`, :func:`sdl3.quit`,
-:func:`sdl3.get_version`, :func:`sdl3.get_platform`, :func:`sdl3.poll_event`,
-:func:`sdl3.poll_events`, :func:`sdl3.wait_event`, :func:`sdl3.pump_events`,
-:func:`sdl3.get_joysticks`, and :func:`sdl3.get_gamepads`.
+   * - Category
+     - Contents
+   * - :doc:`reference/modules`
+     - Package modules (:mod:`sdl3`, :mod:`sdl3.image`, :mod:`sdl3.ttf`,
+       :mod:`sdl3.mixer`, :mod:`sdl3.net`, :mod:`sdl3.gpu`,
+       :mod:`sdl3.shadercross`)
+   * - :doc:`reference/classes`
+     - Exceptions and resource types (:class:`~sdl3.SdlError`,
+       :class:`~sdl3.Window`, :class:`~sdl3.Renderer`, :class:`~sdl3.Surface`,
+       :class:`~sdl3.Texture`, :class:`~sdl3.Event`, :class:`~sdl3.AudioDevice`,
+       :class:`~sdl3.Joystick`, :class:`~sdl3.Gamepad`, and satellite-module
+       classes such as ``Font``, ``Mixer``, ``Track``, ``Server``, and
+       ``Device``)
+   * - :doc:`reference/functions`
+     - Module-level functions grouped by subsystem (lifecycle, info & errors,
+       events, input, and satellite modules: ``sdl3.image``, ``sdl3.ttf``,
+       ``sdl3.mixer``, ``sdl3.net``, ``sdl3.gpu``, ``sdl3.shadercross``)
+   * - :doc:`reference/constants`
+     - ``INIT_*``, ``WINDOW_*``, ``EVENT_*``, ``AUDIO_*``, ``SDLK_*``, and
+       satellite constants (``TTF_STYLE_*``, ``GPU_SHADERFORMAT_*``,
+       ``GPUSHADERSTAGE_*``, ``SHADERCROSS_SHADERSTAGE_*``)
 
-Classes include :class:`sdl3.SdlError`, :class:`sdl3.Event`,
-:class:`sdl3.Window`, :class:`sdl3.Renderer`, :class:`sdl3.AudioDevice`,
-:class:`sdl3.Joystick`, and :class:`sdl3.Gamepad`.
+.. toctree::
+   :maxdepth: 2
+   :caption: Reference categories:
 
-Constants follow SDL3 naming without the ``SDL_`` prefix: ``INIT_*``,
-``WINDOW_*``, ``EVENT_*``, and ``AUDIO_*``. Key codes use the SDL3 ``SDLK_*``
-names directly (for example ``SDLK_ESCAPE``).
-
-All attributes are exposed as Python properties: writable properties include
-``Window.title``, ``Window.size``, ``Window.position``, and
-``Renderer.draw_color`` (an ``(r, g, b, a)`` tuple whose setter also accepts
-three components). ``AudioDevice.frequency``, ``AudioDevice.format``,
-``AudioDevice.channels``, ``Joystick.axes``, ``Joystick.buttons``,
-``Gamepad.axes``, and ``Gamepad.buttons`` are read-only; the joystick and
-gamepad sequences fetch live values on every access. ``poll_events()`` returns
-an iterator over the pending events.
+   reference/modules
+   reference/classes
+   reference/functions
+   reference/constants

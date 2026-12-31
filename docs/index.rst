@@ -14,8 +14,12 @@ Highlights
   (``poll_events()``), ``get_keyboard_state()`` returning a set of keys.
 * **Wide version support** — one code base from CPython 3.8 (including
   Windows 7) through free-threaded 3.14t/3.15t, with the GIL left disabled.
-* **Batteries included** — a complete playable Pong example using only the
-  core API.
+* **Satellite modules** — optional bindings for SDL3_image, SDL3_ttf,
+  SDL3_mixer, SDL3_net, SDL3_gpu, and opt-in SDL_shadercross (``sdl3.image``,
+  ``sdl3.ttf``, ``sdl3.mixer``, ``sdl3.net``, ``sdl3.gpu``,
+  ``sdl3.shadercross``).
+* **Batteries included** — runnable examples for every module plus a complete
+  playable Pong example using only the core API.
 
 .. toctree::
    :maxdepth: 2
@@ -23,6 +27,7 @@ Highlights
 
    install
    quickstart
+   tutorials/index
    examples
    architecture
    api
@@ -32,4 +37,5 @@ Indices and searches
 --------------------
 
 * :ref:`genindex`
+* :ref:`modindex`
 * :ref:`search`

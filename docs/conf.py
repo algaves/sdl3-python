@@ -1,7 +1,13 @@
 """Sphinx configuration for py-sdl3."""
 
+import os
 import sys
 from pathlib import Path
+
+# sdl3 is a native package initializer with a PEP 561 ``__init__.pyi`` stub.
+# Sphinx 9+ otherwise executes the stub instead of importing the compiled
+# module, so tell autodoc to import the real extension.
+os.environ.setdefault("SPHINX_AUTODOC_IGNORE_NATIVE_MODULE_TYPE_STUBS", "1")
 
 # Make the in-tree package importable so autodoc can introspect sdl3.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))

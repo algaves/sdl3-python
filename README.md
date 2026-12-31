@@ -1,6 +1,6 @@
 # py-sdl3
 
-Python bindings for SDL3 3.4 (`import sdl3`), backed by a C extension `sdl3._sdl3`.
+Python bindings for SDL3 3.4 (`import sdl3`). The compiled native code is the `sdl3` package initializer itself; there is no separately importable C extension module.
 
 ## Install
 
@@ -10,7 +10,27 @@ pip install -e .
 
 Python headers are auto-fetched from python.org if the running interpreter lacks `Python.h`
 (the generated `pyconfig.h` is reused), and SDL3 3.4.22 is downloaded and built statically
-via CMake. A C compiler and CMake 3.16+ are required.
+via CMake together with the default satellite libraries. A C compiler, CMake 3.16+, and
+development packages for libpng and FreeType are required.
+
+## Modules
+
+One native package initializer powers the core API and these optional Python
+submodules (built by default unless noted):
+
+| Module | What it provides | Build |
+|---|---|---|
+| `sdl3` | windows, renderer, surfaces/textures, events, audio, input | built-in |
+| `sdl3.image` | image loading (PNG, JPEG, SVG, GIF) and PNG saving | `PYSDL3_WITH_IMAGE=ON` |
+| `sdl3.ttf` | `Font` loading, measurement, styling, text rendering | `PYSDL3_WITH_TTF=ON` |
+| `sdl3.mixer` | `Mixer`, `Audio` clips, `Track` playback/pause/fade/gain | `PYSDL3_WITH_MIXER=ON` |
+| `sdl3.net` | TCP `Server`/`Stream`, UDP `DatagramSocket`, hostname resolution | `PYSDL3_WITH_NET=ON` |
+| `sdl3.gpu` | `Device`, `Shader`, driver and capability queries | built-in (bindings) |
+| `sdl3.shadercross` | HLSL/SPIR-V compilation, transpilation, reflection | `PYSDL3_WITH_SHADERCROSS=ON` (default `OFF`) |
+
+If a satellite module was not built, importing it raises a clear `ImportError`.
+See `examples/` for runnable examples for every module and `examples/assets/CREDITS.md`
+for asset licenses.
 
 ## Development
 

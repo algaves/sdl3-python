@@ -1,0 +1,96 @@
+Modules
+=======
+
+``py-sdl3`` exposes a single public Python package, :mod:`sdl3`, whose compiled
+native initializer is part of the package itself. There is no separately
+importable C extension module.
+
+``sdl3``
+--------
+
+.. automodule:: sdl3
+   :no-index:
+
+All public symbols are listed in ``sdl3.__all__`` and documented by category:
+
+* :doc:`classes` — :class:`~sdl3.SdlError`, :class:`~sdl3.Window`,
+  :class:`~sdl3.Renderer`, :class:`~sdl3.Surface`, :class:`~sdl3.Texture`,
+  :class:`~sdl3.Event`, :class:`~sdl3.AudioDevice`, :class:`~sdl3.Joystick`,
+  and :class:`~sdl3.Gamepad`, plus the satellite-module classes below.
+* :doc:`functions` — initialization, version/platform/error queries, event
+  queue helpers, input queries, and satellite-module functions.
+* :doc:`constants` — ``INIT_*``, ``WINDOW_*``, ``EVENT_*``, ``AUDIO_*``,
+  ``SDLK_*``, and satellite-module constants.
+
+Satellite modules
+-----------------
+
+Optional binding surfaces ship as Python wrapper submodules on top of the same
+native package implementation. Each is compiled in when the matching CMake
+option is enabled (``PYSDL3_WITH_IMAGE``, ``PYSDL3_WITH_TTF``,
+``PYSDL3_WITH_MIXER``, ``PYSDL3_WITH_NET`` default to ``ON``;
+``PYSDL3_WITH_SHADERCROSS`` defaults to ``OFF``). When a module is not built,
+importing ``sdl3.<module>`` or accessing it as ``sdl3.<module>`` raises an
+``ImportError`` with a message explaining how to rebuild.
+
+.. py:module:: sdl3.image
+   :synopsis: Image loading and PNG saving via SDL3_image.
+
+``sdl3.image``
+   ``load(path)`` → :class:`~sdl3.Surface`, ``save_png(surface, path)``, and
+   ``load_texture(renderer, path)`` → :class:`~sdl3.Texture`. The default build
+   supports PNG, JPEG, SVG, and GIF (with system libpng).
+
+.. py:module:: sdl3.ttf
+   :synopsis: TrueType font loading and text rendering via SDL3_ttf.
+
+``sdl3.ttf``
+   :class:`Font` (``path``, ``size``), ``width``/``height``/``size``/``style``
+   properties, ``measure(text)``, and ``render_text(text, color=None)`` →
+   :class:`~sdl3.Surface`. ``TTF_STYLE_*`` constants are re-exported.
+
+.. py:module:: sdl3.mixer
+   :synopsis: Audio mixing and playback via SDL3_mixer.
+
+``sdl3.mixer``
+   :class:`Mixer` (default or custom ``freq``/``format``/``channels``),
+   :class:`Audio` loaded from a file path, and :class:`Track` objects with
+   play/pause/resume/stop/fade and gain control. The default build keeps
+   WAVE/AIFF/VOC/AU decoding (no codec libraries required).
+
+.. py:module:: sdl3.net
+   :synopsis: TCP and UDP networking via SDL3_net.
+
+``sdl3.net``
+   ``resolve_hostname(host, timeout_ms=-1)`` → :class:`Address`,
+   ``connect(host, port, timeout_ms=-1)`` → :class:`Stream`,
+   :class:`Server` (TCP listener), :class:`Stream` (TCP connection), and
+   :class:`DatagramSocket` (UDP send/receive). Networking is initialized
+   lazily on first use.
+
+.. py:module:: sdl3.gpu
+   :synopsis: SDL3_gpu device, shader, and capability queries.
+
+``sdl3.gpu``
+   :class:`Device` (``driver``, ``claim_window``, ``release_window``,
+   ``swapchain_format``, ``create_shader``), :class:`Shader`, driver queries
+   (``get_num_drivers``, ``get_driver``, ``supports_shader_formats``), and
+   ``GPU_SHADERFORMAT_*`` / ``GPUSHADERSTAGE_*`` constants.
+
+.. py:module:: sdl3.shadercross
+   :synopsis: HLSL/SPIR-V shader compilation and reflection via SDL_shadercross.
+
+``sdl3.shadercross`` (opt-in)
+   ``compile_spirv_from_hlsl``, ``compile_dxbc_from_spirv``,
+   ``compile_dxil_from_spirv``, ``transpile_msl_from_spirv``,
+   ``reflect_graphics_spirv``, and format queries. Requires a build with
+   ``-DPYSDL3_WITH_SHADERCROSS=ON``; otherwise importing the module raises a
+   clear ``ImportError``.
+
+Implementation notes
+--------------------
+
+The native package initializer uses PEP 489 multi-phase initialization with
+per-module state and declares ``Py_mod_gil = Py_MOD_GIL_NOT_USED`` on Python
+3.13+ so the GIL stays disabled on free-threaded builds. See
+:doc:`../architecture` for details.

@@ -19,8 +19,8 @@ more than one environment:
    uv pip install --python .venv-docs/bin/python -e ".[docs]"
 
 ``-e .`` runs the custom ``build_ext`` (see :doc:`architecture`), which
-configures CMake, builds SDL3 3.4.22 statically, and links the
-``sdl3._sdl3`` extension into ``src/sdl3/``.
+configures CMake, builds SDL3 3.4.22 statically, and links the native package
+initializer into ``src/sdl3/__init__<EXT_SUFFIX>``.
 
 Checks
 ------
