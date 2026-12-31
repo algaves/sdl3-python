@@ -38,6 +38,30 @@ sdl_py_quit(PyObject *self, PyObject *Py_UNUSED(ignored))
        thread can be inside an SDL call on a handle while it is destroyed. */
     PYSDL3_LOCK(st);
     st->generation++;
+#if PYSDL3_HAS_TTF
+    if (st->ttf_initialized) {
+        TTF_Quit();
+        st->ttf_initialized = 0;
+    }
+#endif
+#if PYSDL3_HAS_MIXER
+    if (st->mixer_initialized) {
+        MIX_Quit();
+        st->mixer_initialized = 0;
+    }
+#endif
+#if PYSDL3_HAS_NET
+    if (st->net_initialized) {
+        NET_Quit();
+        st->net_initialized = 0;
+    }
+#endif
+#if PYSDL3_HAS_SHADERCROSS
+    if (st->shadercross_initialized) {
+        SDL_ShaderCross_Quit();
+        st->shadercross_initialized = 0;
+    }
+#endif
     SDL_Quit();
     PYSDL3_UNLOCK(st);
     Py_RETURN_NONE;

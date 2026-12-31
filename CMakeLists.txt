@@ -93,18 +93,170 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(SDL3)
 
+# Satellite libraries: built statically and linked into the same extension so
+# they share the single SDL3 instance (SDL state is process-global). Each can
+# be turned off with -DPYSDL3_WITH_<MODULE>=OFF; the corresponding Python
+# module then reports that it is not available in this build.
+option(PYSDL3_WITH_IMAGE "Build the sdl3.image module (SDL3_image)" ON)
+option(PYSDL3_WITH_TTF "Build the sdl3.ttf module (SDL3_ttf)" ON)
+option(PYSDL3_WITH_MIXER "Build the sdl3.mixer module (SDL3_mixer)" ON)
+option(PYSDL3_WITH_NET "Build the sdl3.net module (SDL3_net)" ON)
+option(PYSDL3_WITH_SHADERCROSS "Build the sdl3.shadercross module (SDL_shadercross)" OFF)
+
+set(BUILD_SHARED_LIBS OFF)
+set(BUILD_TESTING OFF)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
+# Prefer CMake's Find modules over installed *Config.cmake files for the
+# satellite dependencies: distro config packages sometimes reference missing
+# static archives (e.g. ZLIB::ZLIBSTATIC) that break SDL_image's libpng lookup.
+if(DEFINED CMAKE_FIND_PACKAGE_PREFER_CONFIG)
+  set(_pysdl3_had_prefer_config 1)
+else()
+  set(_pysdl3_had_prefer_config 0)
+endif()
+set(_pysdl3_prefer_config "${CMAKE_FIND_PACKAGE_PREFER_CONFIG}")
+set(CMAKE_FIND_PACKAGE_PREFER_CONFIG OFF)
+
+if(PYSDL3_WITH_IMAGE)
+  set(SDLIMAGE_VENDORED OFF CACHE BOOL "" FORCE)
+  set(SDLIMAGE_SAMPLES OFF CACHE BOOL "" FORCE)
+  set(SDLIMAGE_TESTS OFF CACHE BOOL "" FORCE)
+  set(SDLIMAGE_INSTALL OFF CACHE BOOL "" FORCE)
+  # Built-in codecs stay on (BMP, GIF, JPG via stb, SVG via nanosvg, TGA, ...);
+  # libpng comes from the system. Formats needing unvendored third-party
+  # libraries are disabled.
+  set(SDLIMAGE_PNG ON CACHE BOOL "" FORCE)
+  set(SDLIMAGE_PNG_LIBPNG ON CACHE BOOL "" FORCE)
+  set(SDLIMAGE_JPG ON CACHE BOOL "" FORCE)
+  set(SDLIMAGE_BACKEND_STB ON CACHE BOOL "" FORCE)
+  set(SDLIMAGE_GIF ON CACHE BOOL "" FORCE)
+  set(SDLIMAGE_SVG ON CACHE BOOL "" FORCE)
+  set(SDLIMAGE_WEBP OFF CACHE BOOL "" FORCE)
+  set(SDLIMAGE_TIF OFF CACHE BOOL "" FORCE)
+  set(SDLIMAGE_AVIF OFF CACHE BOOL "" FORCE)
+  set(SDLIMAGE_JXL OFF CACHE BOOL "" FORCE)
+  set(SDLIMAGE_ANI OFF CACHE BOOL "" FORCE)
+  FetchContent_Declare(
+    SDL3_image
+    URL https://github.com/libsdl-org/SDL_image/releases/download/release-3.4.10/SDL3_image-3.4.10.tar.gz
+  )
+  FetchContent_MakeAvailable(SDL3_image)
+endif()
+
+if(PYSDL3_WITH_TTF)
+  set(SDLTTF_VENDORED OFF CACHE BOOL "" FORCE)
+  set(SDLTTF_SAMPLES OFF CACHE BOOL "" FORCE)
+  set(SDLTTF_TESTS OFF CACHE BOOL "" FORCE)
+  set(SDLTTF_INSTALL OFF CACHE BOOL "" FORCE)
+  set(SDLTTF_HARFBUZZ OFF CACHE BOOL "" FORCE)
+  set(SDLTTF_PLUTOSVG OFF CACHE BOOL "" FORCE)
+  FetchContent_Declare(
+    SDL3_ttf
+    URL https://github.com/libsdl-org/SDL_ttf/releases/download/release-3.2.2/SDL3_ttf-3.2.2.tar.gz
+  )
+  FetchContent_MakeAvailable(SDL3_ttf)
+endif()
+
+if(PYSDL3_WITH_MIXER)
+  set(SDLMIXER_VENDORED OFF CACHE BOOL "" FORCE)
+  set(SDLMIXER_EXAMPLES OFF CACHE BOOL "" FORCE)
+  set(SDLMIXER_TESTS OFF CACHE BOOL "" FORCE)
+  set(SDLMIXER_INSTALL OFF CACHE BOOL "" FORCE)
+  # Keep only the decoders implemented in-tree; no external codec libraries.
+  set(SDLMIXER_WAVE ON CACHE BOOL "" FORCE)
+  set(SDLMIXER_AIFF ON CACHE BOOL "" FORCE)
+  set(SDLMIXER_VOC ON CACHE BOOL "" FORCE)
+  set(SDLMIXER_AU ON CACHE BOOL "" FORCE)
+  set(SDLMIXER_FLAC OFF CACHE BOOL "" FORCE)
+  set(SDLMIXER_MP3 OFF CACHE BOOL "" FORCE)
+  set(SDLMIXER_MOD OFF CACHE BOOL "" FORCE)
+  set(SDLMIXER_MIDI OFF CACHE BOOL "" FORCE)
+  set(SDLMIXER_GME OFF CACHE BOOL "" FORCE)
+  set(SDLMIXER_OPUS OFF CACHE BOOL "" FORCE)
+  set(SDLMIXER_VORBIS_STB OFF CACHE BOOL "" FORCE)
+  set(SDLMIXER_VORBIS_VORBISFILE OFF CACHE BOOL "" FORCE)
+  set(SDLMIXER_WAVPACK OFF CACHE BOOL "" FORCE)
+  FetchContent_Declare(
+    SDL3_mixer
+    URL https://github.com/libsdl-org/SDL_mixer/releases/download/release-3.2.6/SDL3_mixer-3.2.6.tar.gz
+  )
+  FetchContent_MakeAvailable(SDL3_mixer)
+endif()
+
+if(PYSDL3_WITH_NET)
+  set(SDLNET_SAMPLES OFF CACHE BOOL "" FORCE)
+  set(SDLNET_TESTS OFF CACHE BOOL "" FORCE)
+  set(SDLNET_INSTALL OFF CACHE BOOL "" FORCE)
+  FetchContent_Declare(
+    SDL3_net
+    URL https://github.com/libsdl-org/SDL_net/releases/download/release-3.2.0/SDL3_net-3.2.0.tar.gz
+  )
+  FetchContent_MakeAvailable(SDL3_net)
+endif()
+
+if(_pysdl3_had_prefer_config)
+  set(CMAKE_FIND_PACKAGE_PREFER_CONFIG "${_pysdl3_prefer_config}")
+else()
+  unset(CMAKE_FIND_PACKAGE_PREFER_CONFIG)
+endif()
+
+# SDL_shadercross has no tagged releases; building it requires its large
+# submodules (SPIRV-Cross, SPIRV-Tools, SPIRV-Headers, DXC), so it is opt-in.
+if(PYSDL3_WITH_SHADERCROSS)
+  set(SDLSHADERCROSS_VENDORED ON CACHE BOOL "" FORCE)
+  set(SDLSHADERCROSS_CLI OFF CACHE BOOL "" FORCE)
+  set(SDLSHADERCROSS_INSTALL OFF CACHE BOOL "" FORCE)
+  set(SDLSHADERCROSS_TESTS OFF CACHE BOOL "" FORCE)
+  set(SDLSHADERCROSS_SHARED OFF CACHE BOOL "" FORCE)
+  set(SDLSHADERCROSS_STATIC ON CACHE BOOL "" FORCE)
+  FetchContent_Declare(
+    SDL3_shadercross
+    GIT_REPOSITORY https://github.com/libsdl-org/SDL_shadercross.git
+    GIT_TAG main
+    GIT_SHALLOW TRUE
+    GIT_SUBMODULES_RECURSE TRUE
+  )
+  FetchContent_MakeAvailable(SDL3_shadercross)
+endif()
+
 file(GLOB SDL3_NATIVE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/native/*.c")
-add_library(_sdl3 MODULE ${SDL3_NATIVE_SOURCES})
-target_include_directories(_sdl3 PRIVATE "${PYTHON_HEADER_DIR}")
-target_link_libraries(_sdl3 PRIVATE SDL3::SDL3-static)
-set_target_properties(_sdl3 PROPERTIES PREFIX "" SUFFIX "${EXT_SUFFIX}")
+add_library(pysdl3 MODULE ${SDL3_NATIVE_SOURCES})
+target_include_directories(pysdl3 PRIVATE "${PYTHON_HEADER_DIR}")
+set(PYSDL3_SATELLITE_LIBS)
+set(PYSDL3_SATELLITE_DEFS)
+if(PYSDL3_WITH_IMAGE)
+  list(APPEND PYSDL3_SATELLITE_LIBS SDL3_image::SDL3_image-static)
+  list(APPEND PYSDL3_SATELLITE_DEFS PYSDL3_HAS_IMAGE=1)
+endif()
+if(PYSDL3_WITH_TTF)
+  list(APPEND PYSDL3_SATELLITE_LIBS SDL3_ttf::SDL3_ttf-static)
+  list(APPEND PYSDL3_SATELLITE_DEFS PYSDL3_HAS_TTF=1)
+endif()
+if(PYSDL3_WITH_MIXER)
+  list(APPEND PYSDL3_SATELLITE_LIBS SDL3_mixer::SDL3_mixer-static)
+  list(APPEND PYSDL3_SATELLITE_DEFS PYSDL3_HAS_MIXER=1)
+endif()
+if(PYSDL3_WITH_NET)
+  list(APPEND PYSDL3_SATELLITE_LIBS SDL3_net::SDL3_net-static)
+  list(APPEND PYSDL3_SATELLITE_DEFS PYSDL3_HAS_NET=1)
+endif()
+if(PYSDL3_WITH_SHADERCROSS)
+  list(APPEND PYSDL3_SATELLITE_LIBS SDL3_shadercross::SDL3_shadercross-static)
+  list(APPEND PYSDL3_SATELLITE_DEFS PYSDL3_HAS_SHADERCROSS=1)
+endif()
+target_link_libraries(pysdl3 PRIVATE SDL3::SDL3-static ${PYSDL3_SATELLITE_LIBS})
+# The native package initializer lives at sdl3/__init__<EXT_SUFFIX>, so there
+# is no separately importable C extension module.
+set_target_properties(pysdl3 PROPERTIES OUTPUT_NAME "__init__" PREFIX "" SUFFIX "${EXT_SUFFIX}")
 # Inject version/platform detection into the C code.
-target_compile_definitions(_sdl3 PRIVATE
+target_compile_definitions(pysdl3 PRIVATE
   PYSDL3_PY_VERSION=${PYSDL3_PY_VERSION}
-  ${PYSDL3_OS_DEFINE}=1)
+  ${PYSDL3_OS_DEFINE}=1
+  ${PYSDL3_SATELLITE_DEFS})
 # The extension sources use C99/C11 features (designated initializers,
 # compound literals); MSVC needs the standard to be selected explicitly.
-set_target_properties(_sdl3 PROPERTIES
+set_target_properties(pysdl3 PROPERTIES
   C_STANDARD 11
   C_STANDARD_REQUIRED ON
 )
@@ -115,12 +267,12 @@ set_target_properties(_sdl3 PROPERTIES
 # output path to the requested directory explicitly.
 if(CMAKE_LIBRARY_OUTPUT_DIRECTORY)
   set(_pysdl3_out "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}")
-  set_target_properties(_sdl3 PROPERTIES
+  set_target_properties(pysdl3 PROPERTIES
     LIBRARY_OUTPUT_DIRECTORY "${_pysdl3_out}"
     RUNTIME_OUTPUT_DIRECTORY "${_pysdl3_out}"
   )
   foreach(_cfg IN ITEMS DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
-    set_target_properties(_sdl3 PROPERTIES
+    set_target_properties(pysdl3 PROPERTIES
       "LIBRARY_OUTPUT_DIRECTORY_${_cfg}" "${_pysdl3_out}"
       "RUNTIME_OUTPUT_DIRECTORY_${_cfg}" "${_pysdl3_out}"
     )

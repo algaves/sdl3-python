@@ -7,6 +7,38 @@
 #include <stdio.h>
 #include <SDL3/SDL.h>
 
+/* Optional satellite modules (injected by CMake; 0 when not built). */
+#ifndef PYSDL3_HAS_IMAGE
+#define PYSDL3_HAS_IMAGE 0
+#endif
+#ifndef PYSDL3_HAS_TTF
+#define PYSDL3_HAS_TTF 0
+#endif
+#ifndef PYSDL3_HAS_MIXER
+#define PYSDL3_HAS_MIXER 0
+#endif
+#ifndef PYSDL3_HAS_NET
+#define PYSDL3_HAS_NET 0
+#endif
+#ifndef PYSDL3_HAS_SHADERCROSS
+#define PYSDL3_HAS_SHADERCROSS 0
+#endif
+#if PYSDL3_HAS_IMAGE
+#include <SDL3_image/SDL_image.h>
+#endif
+#if PYSDL3_HAS_TTF
+#include <SDL3_ttf/SDL_ttf.h>
+#endif
+#if PYSDL3_HAS_MIXER
+#include <SDL3_mixer/SDL_mixer.h>
+#endif
+#if PYSDL3_HAS_NET
+#include <SDL3_net/SDL_net.h>
+#endif
+#if PYSDL3_HAS_SHADERCROSS
+#include <SDL3_shadercross/SDL_shadercross.h>
+#endif
+
 /*
  * Version/platform compatibility macros (injected by CMake, with fallback for
  * standalone builds, clang-tidy without a build dir, and IDEs). The numeric
@@ -38,6 +70,22 @@ typedef struct {
     PyObject *t_joystick;
     PyObject *t_gamepad;
     PyObject *t_device_sequence;
+    PyObject *t_surface;
+    PyObject *t_texture;
+    PyObject *t_font;
+    PyObject *t_mixer;
+    PyObject *t_mix_audio;
+    PyObject *t_mix_track;
+    PyObject *t_net_address;
+    PyObject *t_net_server;
+    PyObject *t_net_stream;
+    PyObject *t_net_datagram;
+    PyObject *t_gpu_device;
+    PyObject *t_gpu_shader;
+    int mixer_initialized;
+    int net_initialized;
+    int ttf_initialized;
+    int shadercross_initialized;
 } ModuleState;
 
 /* Critical-section discipline (required for Py_MOD_GIL_NOT_USED):
@@ -83,6 +131,32 @@ typedef struct {
     unsigned long gen;
 } WindowObject;
 
+typedef struct {
+    PyObject_HEAD
+    SDL_Surface *surface;
+    unsigned long gen;
+} SurfaceObject;
+
+typedef struct {
+    PyObject_HEAD
+    SDL_Texture *tex;
+    PyObject *renderer;
+    unsigned long gen;
+} TextureObject;
+
+/* Must be called with st->lock held; validate objects and return native
+   pointers or set *errmsg to a static message. */
+SDL_Surface *pysdl3_surface_ptr(ModuleState *st, PyObject *obj, const char **errmsg);
+SDL_Texture *pysdl3_texture_ptr(ModuleState *st, PyObject *obj, const char **errmsg);
+SDL_Renderer *pysdl3_renderer_valid(ModuleState *st, PyObject *obj);
+
+/* Allocate wrapper objects and take ownership of the SDL handle (caller must
+   hold no lock; wrapper starts with the module's current generation). */
+PyObject *pysdl3_surface_wrap(ModuleState *st, SDL_Surface *surface);
+PyObject *pysdl3_texture_wrap(ModuleState *st, SDL_Texture *tex, PyObject *renderer);
+SurfaceObject *pysdl3_surface_alloc(ModuleState *st);
+TextureObject *pysdl3_texture_alloc(ModuleState *st);
+
 /* Validates obj as an open Window. Must be called with st->lock held; on
    failure sets *errmsg to a static message and *errkind to PYSDL3_ERR_TYPE
    (TypeError) or PYSDL3_ERR_VALUE (ValueError) — raise after unlocking.
@@ -100,6 +174,13 @@ int sdl_audio_module(PyObject *m);
 int sdl_joystick_module(PyObject *m);
 int sdl_keyboard_module(PyObject *m);
 int sdl_keycodes_module(PyObject *m);
+int sdl_surface_module(PyObject *m);
+int sdl_image_module(PyObject *m);
+int sdl_ttf_module(PyObject *m);
+int sdl_mixer_module(PyObject *m);
+int sdl_net_module(PyObject *m);
+int sdl_gpu_module(PyObject *m);
+int sdl_shadercross_module(PyObject *m);
 
 /*
  * Python version compatibility shims.
