@@ -21,6 +21,11 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  # This repository uses SHA-256 object format; actions/checkout's `git init`
+  # defaults to SHA-1 unless GIT_DEFAULT_HASH is set.
+  GIT_DEFAULT_HASH: sha256
+
 jobs:
   build-sdist:
     name: sdist
