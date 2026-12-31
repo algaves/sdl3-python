@@ -13,8 +13,8 @@ os.environ.setdefault("SPHINX_AUTODOC_IGNORE_NATIVE_MODULE_TYPE_STUBS", "1")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 project = "sdl3-python"
-release = "2026a0"
-version = "2026a0"
+release = "2026a1"
+version = "2026a1"
 copyright = "2026, sdl3-python contributors"
 author = "sdl3-python contributors"
 

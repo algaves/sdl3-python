@@ -108,7 +108,7 @@ You can also install from a ``.tar.gz`` downloaded from the GitHub Release:
 
 .. code-block:: console
 
-   pip install sdl3-python-2026a0.tar.gz
+   pip install sdl3-python-2026a1.tar.gz
 
 **Option 2 — Directly from the Git repository:**
 
@@ -118,11 +118,11 @@ Install the latest ``main`` branch without cloning manually:
 
    pip install git+https://github.com/algaves/sdl3-python.git
 
-Or pin to a specific release tag (for example ``v2026a0``):
+Or pin to a specific release tag (for example ``v2026a1``):
 
 .. code-block:: console
 
-   pip install git+https://github.com/algaves/sdl3-python.git@v2026a0
+   pip install git+https://github.com/algaves/sdl3-python.git@v2026a1
 
 Or clone the repository for local development (editable install):
 
@@ -140,7 +140,7 @@ enable ``sdl3.shadercross``):
 .. code-block:: console
 
    CMAKE_ARGS="-DPYSDL3_WITH_SHADERCROSS=ON" pip install --no-binary sdl3-python sdl3-python
-   CMAKE_ARGS="-DPYSDL3_WITH_SHADERCROSS=ON" pip install git+https://github.com/algaves/sdl3-python.git@v2026a0
+   CMAKE_ARGS="-DPYSDL3_WITH_SHADERCROSS=ON" pip install git+https://github.com/algaves/sdl3-python.git@v2026a1
 
 The ``setuptools`` custom ``build_ext`` runs CMake, which fetches and builds
 SDL3 3.4.22 statically and links it into the native :mod:`sdl3` package
