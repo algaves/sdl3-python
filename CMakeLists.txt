@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(pysdl3 C)
+project(sdl3-python C)
 
 # For clang-tidy / IDE tooling: emits compile_commands.json in the build dir.
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)

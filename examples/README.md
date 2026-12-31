@@ -1,7 +1,7 @@
-# py-sdl3 examples
+# sdl3-python examples
 
 Run from the repository root with the project venv active (or any Python that
-has py-sdl3 installed, e.g. `pip install -e .`):
+has sdl3-python installed, e.g. `pip install -e .`):
 
 ```console
 python examples/basics/hello_world.py

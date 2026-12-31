@@ -1,4 +1,5 @@
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -18,7 +19,7 @@ class CMakeBuildExt(build_ext):
         # sdl3/__init__<EXT_SUFFIX> instead, so no standalone C extension is
         # importable as a separate module.
         base = Path(super().get_ext_fullpath(ext_name))
-        suffix = base.name[len("sdl3"):]
+        suffix = base.name[len("sdl3") :]
         return str(base.parent / "sdl3" / f"__init__{suffix}")
 
     def run(self) -> None:
@@ -26,6 +27,7 @@ class CMakeBuildExt(build_ext):
         build_dir = root / "build" / "cmake"
         build_temp = Path(self.build_temp).resolve()
         suffix = sysconfig.get_config_var("EXT_SUFFIX") or ".so"
+        extra_cmake_args = shlex.split(os.environ.get("CMAKE_ARGS", ""), posix=os.name != "nt")
 
         subprocess.run(
             [
@@ -39,6 +41,7 @@ class CMakeBuildExt(build_ext):
                 f"-DPYTHON_EXECUTABLE={sys.executable}",
                 f"-DEXT_SUFFIX={suffix}",
                 f"-DCMAKE_LIBRARY_OUTPUT_DIRECTORY={build_temp}",
+                *extra_cmake_args,
             ],
             check=True,
         )

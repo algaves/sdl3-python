@@ -2,7 +2,7 @@ Tutorials
 =========
 
 These step-by-step tutorials walk through building interactive programs with
-``py-sdl3`` using only the core :mod:`sdl3` API. Each tutorial corresponds to a
+``sdl3-python`` using only the core :mod:`sdl3` API. Each tutorial corresponds to a
 runnable script in ``examples/``.
 
 On machines without a display or audio device, run tutorial code with the

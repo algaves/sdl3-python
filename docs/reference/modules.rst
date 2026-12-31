@@ -1,7 +1,7 @@
 Modules
 =======
 
-``py-sdl3`` exposes a single public Python package, :mod:`sdl3`, whose compiled
+``sdl3-python`` exposes a single public Python package, :mod:`sdl3`, whose compiled
 native initializer is part of the package itself. There is no separately
 importable C extension module.
 

@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   SDL_VIDEODRIVER: dummy
   SDL_AUDIODRIVER: dummy
@@ -29,11 +33,33 @@ jobs:
           sudo apt-get install -y libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
             libxfixes-dev libxi-dev libxtst-dev libxkbcommon-dev libwayland-dev \
             wayland-protocols libegl1-mesa-dev libgl1-mesa-dev libgbm-dev libdrm-dev \
-            libasound2-dev libpulse-dev libdbus-1-dev
+            libasound2-dev libpulse-dev libdbus-1-dev libpng-dev libfreetype-dev
       - run: python -m pip install -e ".[dev]"
       - run: python -m ruff check .
       - run: python -m ruff format --check .
       - run: python -m mypy
+
+  clang:
+    name: clang-format / clang-tidy
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Build dependencies and Clang tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
+            libxfixes-dev libxi-dev libxtst-dev libxkbcommon-dev libwayland-dev \
+            wayland-protocols libegl1-mesa-dev libgl1-mesa-dev libgbm-dev libdrm-dev \
+            libasound2-dev libpulse-dev libdbus-1-dev libpng-dev libfreetype-dev \
+            clang-format clang-tidy
+      # The editable build configures CMake with compile_commands.json and
+      # fetches the headers clang-tidy needs for SDL3 and the satellites.
+      - run: python -m pip install -e ".[dev]"
+      - run: clang-format --dry-run --Werror src/native/*.c src/native/*.h
+      - run: clang-tidy -p build/cmake --warnings-as-errors='*' src/native/*.c
 
   tests:
     name: tests py${{ matrix.python }}
@@ -53,7 +79,7 @@ jobs:
           sudo apt-get install -y libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
             libxfixes-dev libxi-dev libxtst-dev libxkbcommon-dev libwayland-dev \
             wayland-protocols libegl1-mesa-dev libgl1-mesa-dev libgbm-dev libdrm-dev \
-            libasound2-dev libpulse-dev libdbus-1-dev
+            libasound2-dev libpulse-dev libdbus-1-dev libpng-dev libfreetype-dev
       - run: python -m pip install -e ".[dev]"
       - run: python -m pytest -q -p no:cacheprovider
 
@@ -68,13 +94,18 @@ jobs:
         python: ["3.8", "3.9"]
     steps:
       - uses: actions/checkout@v5
+      # actions/setup-python is used only to get a working pip for uv on the
+      # system-managed Ubuntu Python.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
       - name: SDL build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
             libxfixes-dev libxi-dev libxtst-dev libxkbcommon-dev libwayland-dev \
             wayland-protocols libegl1-mesa-dev libgl1-mesa-dev libgbm-dev libdrm-dev \
-            libasound2-dev libpulse-dev libdbus-1-dev
+            libasound2-dev libpulse-dev libdbus-1-dev libpng-dev libfreetype-dev
       - name: Install uv and the interpreter
         run: |
           python -m pip install uv
@@ -87,6 +118,8 @@ jobs:
 
   # Windows build/test with the minimum supported interpreter: exercises the
   # MSVC/multi-config path of setup.py + CMake (C11, Release config, DLL output).
+  # vcpkg provides the libpng/FreeType development libraries SDL3_image and
+  # SDL3_ttf link against; their DLL directory is added to PATH for the tests.
   windows:
     name: tests py3.8 (windows)
     runs-on: windows-latest
@@ -95,8 +128,21 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.8"
-      - run: python -m pip install -e ".[dev]"
-      - run: python -m pytest -q -p no:cacheprovider
+      - name: Install libpng and FreeType
+        shell: pwsh
+        run: |
+          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install libpng:x64-windows freetype:x64-windows
+      - name: Build and install
+        shell: pwsh
+        run: |
+          $toolchain = (Join-Path $env:VCPKG_INSTALLATION_ROOT 'scripts/buildsystems/vcpkg.cmake') -replace '\\', '/'
+          $env:CMAKE_ARGS = "-DCMAKE_TOOLCHAIN_FILE=$toolchain -DVCPKG_TARGET_TRIPLET=x64-windows"
+          python -m pip install -e ".[dev]"
+      - name: Test
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows\bin;$env:PATH"
+          python -m pytest -q -p no:cacheprovider
 
   # Free-threaded CPython (PEP 703). 3.14t ships via python-build-standalone;
   # 3.15t is allowed to fail until uv's index carries it.
@@ -119,7 +165,7 @@ jobs:
           sudo apt-get install -y libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
             libxfixes-dev libxi-dev libxtst-dev libxkbcommon-dev libwayland-dev \
             wayland-protocols libegl1-mesa-dev libgl1-mesa-dev libgbm-dev libdrm-dev \
-            libasound2-dev libpulse-dev libdbus-1-dev
+            libasound2-dev libpulse-dev libdbus-1-dev libpng-dev libfreetype-dev
       - name: Install uv and the free-threaded interpreter
         run: |
           python -m pip install uv

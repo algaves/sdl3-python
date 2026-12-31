@@ -8,7 +8,7 @@ import sdl3
 def main() -> None:
     sdl3.init()
     try:
-        window = sdl3.Window("py-sdl3", 640, 480, sdl3.WINDOW_RESIZABLE)
+        window = sdl3.Window("sdl3-python", 640, 480, sdl3.WINDOW_RESIZABLE)
         renderer = sdl3.Renderer(window)
         try:
             running = True

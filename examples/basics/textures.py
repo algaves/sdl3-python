@@ -25,7 +25,7 @@ FILES = ["checker.png", "photo.jpg", "gradient.svg", "badge.gif"]
 def main() -> None:
     sdl3.init()
     try:
-        window = sdl3.Window("py-sdl3 textures", 640, 240)
+        window = sdl3.Window("sdl3-python textures", 640, 240)
         renderer = sdl3.Renderer(window)
         surfaces = []
         textures = []

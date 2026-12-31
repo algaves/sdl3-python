@@ -1,6 +1,6 @@
 """Shader translation via SDL_shadercross (``sdl3.shadercross``).
 
-This optional module is only present when py-sdl3 was built with
+This optional module is only present when sdl3-python was built with
 ``-DPYSDL3_WITH_SHADERCROSS=ON`` and the SDL_shadercross sources.
 """
 
@@ -19,7 +19,7 @@ try:
     )
 except ImportError as exc:  # pragma: no cover - depends on build configuration
     raise ImportError(
-        "sdl3.shadercross is not available: this build of py-sdl3 was configured "
+        "sdl3.shadercross is not available: this build of sdl3-python was configured "
         "without SDL_shadercross support (rebuild with -DPYSDL3_WITH_SHADERCROSS=ON)"
     ) from exc
 

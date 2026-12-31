@@ -1,4 +1,11 @@
-# py-sdl3
+# sdl3-python
+
+![PyPI - Version](https://img.shields.io/pypi/v/sdl3-python?style=flat-square)
+![Python - Version](https://img.shields.io/badge/python-%3E%3D3.8-brightgreen?style=flat-square)
+![PyPI - Wheel](https://img.shields.io/pypi/wheel/sdl3-python?style=flat-square)
+![PyPI - Downloads](https://img.shields.io/pepy/dt/sdl3-python?style=flat-square)
+![Docs](https://img.shields.io/badge/docs-sphinx-blue?style=flat-square)
+![License](https://img.shields.io/badge/license-Zlib-green?style=flat-square)
 
 Python bindings for SDL3 3.4 (`import sdl3`). The compiled native code is the `sdl3` package initializer itself; there is no separately importable C extension module.
 

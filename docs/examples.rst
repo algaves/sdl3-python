@@ -11,7 +11,7 @@ build.
 Running them
 ------------
 
-From the repository root, with py-sdl3 installed (or an editable/dev venv
+From the repository root, with sdl3-python installed (or an editable/dev venv
 active):
 
 .. code-block:: console

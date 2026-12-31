@@ -26,7 +26,7 @@ def main() -> None:
         try:
             with sdl_gpu.Device() as device:
                 print(f"GPU device driver: {device.driver}")
-                window = sdl3.Window("py-sdl3 GPU device", 640, 480, sdl3.WINDOW_HIDDEN)
+                window = sdl3.Window("sdl3-python GPU device", 640, 480, sdl3.WINDOW_HIDDEN)
                 try:
                     device.claim_window(window)
                     try:

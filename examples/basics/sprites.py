@@ -28,7 +28,7 @@ DISPLAY_SIZE = 72
 def main() -> None:
     sdl3.init()
     try:
-        window = sdl3.Window("py-sdl3 sprites", 640, 400)
+        window = sdl3.Window("sdl3-python sprites", 640, 400)
         renderer = sdl3.Renderer(window)
         try:
             sheet = sdl_image.load_texture(renderer, str(SHEET))

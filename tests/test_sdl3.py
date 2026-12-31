@@ -29,8 +29,8 @@ def test_init_quit() -> None:
 
 def test_window() -> None:
     sdl3.init(sdl3.INIT_VIDEO)
-    with sdl3.Window("py-sdl3 test", 320, 240, sdl3.WINDOW_HIDDEN) as window:
-        assert window.title == "py-sdl3 test"
+    with sdl3.Window("sdl3-python test", 320, 240, sdl3.WINDOW_HIDDEN) as window:
+        assert window.title == "sdl3-python test"
         assert window.size == (320, 240)
         assert isinstance(window.id, int)
         assert isinstance(window.flags, int)

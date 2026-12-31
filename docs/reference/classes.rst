@@ -116,7 +116,7 @@ Satellite-module classes
 ------------------------
 
 These classes live in their respective wrapper submodules and are available
-when py-sdl3 was built with the matching satellite library.
+when sdl3-python was built with the matching satellite library.
 
 .. currentmodule:: sdl3.ttf
 

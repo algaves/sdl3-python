@@ -1,7 +1,7 @@
 Handling events and input
 =========================
 
-``py-sdl3`` exposes two complementary ways to read keyboard input, plus
+``sdl3-python`` exposes two complementary ways to read keyboard input, plus
 joystick and gamepad APIs. The full keyboard example lives at
 ``examples/basics/keyboard.py``.
 
@@ -70,7 +70,7 @@ frame rate:
    x = max(0.0, min(x, width - SQUARE))
    y = max(0.0, min(y, height - SQUARE))
 
-   window.title = f"py-sdl3 keyboard ({len(held)} held)"
+   window.title = f"sdl3-python keyboard ({len(held)} held)"
 
 4. Joysticks and gamepads
 -------------------------

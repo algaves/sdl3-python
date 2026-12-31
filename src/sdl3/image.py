@@ -11,7 +11,7 @@ try:
     from . import image_save_png as save_png
 except ImportError as exc:  # pragma: no cover - depends on build configuration
     raise ImportError(
-        "sdl3.image is not available: this build of py-sdl3 was configured without "
+        "sdl3.image is not available: this build of sdl3-python was configured without "
         "SDL3_image support"
     ) from exc
 

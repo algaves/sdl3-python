@@ -17,7 +17,7 @@ except ImportError as exc:
     raise SystemExit(0) from exc
 
 PORT = int(os.environ.get("PYSDL3_NET_PORT", "34567"))
-MESSAGE = b"hello from py-sdl3 net\n"
+MESSAGE = b"hello from sdl3-python net\n"
 
 
 def main() -> None:

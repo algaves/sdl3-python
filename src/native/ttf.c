@@ -423,11 +423,8 @@ add_const(PyObject *m, const char *name, long value)
 {
     PyObject *v = PyLong_FromLong(value);
     if (v) {
-        if (PyModule_AddObjectRef(m, name, v) < 0) {
-            Py_DECREF(v);
-        } else {
-            Py_DECREF(v);
-        }
+        (void)PyModule_AddObjectRef(m, name, v);
+        Py_DECREF(v);
     }
 }
 

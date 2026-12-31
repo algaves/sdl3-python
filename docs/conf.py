@@ -1,4 +1,4 @@
-"""Sphinx configuration for py-sdl3."""
+"""Sphinx configuration for sdl3-python."""
 
 import os
 import sys
@@ -12,11 +12,11 @@ os.environ.setdefault("SPHINX_AUTODOC_IGNORE_NATIVE_MODULE_TYPE_STUBS", "1")
 # Make the in-tree package importable so autodoc can introspect sdl3.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-project = "py-sdl3"
+project = "sdl3-python"
 release = "0.1.0"
 version = "0.1"
-copyright = "2026, py-sdl3 contributors"
-author = "py-sdl3 contributors"
+copyright = "2026, sdl3-python contributors"
+author = "sdl3-python contributors"
 
 extensions = [
     "sphinx.ext.autodoc",
@@ -32,7 +32,7 @@ html_theme_options = {
     "sticky_navigation": True,
     "prev_next_buttons_location": "both",
 }
-html_title = f"py-sdl3 {release}"
+html_title = f"sdl3-python {release}"
 
 exclude_patterns = ["_build"]
 

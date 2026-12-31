@@ -25,7 +25,7 @@ MESSAGE = "Hello from sdl3.ttf!"
 def main() -> None:
     sdl3.init()
     try:
-        window = sdl3.Window("py-sdl3 text", 640, 240)
+        window = sdl3.Window("sdl3-python text", 640, 240)
         renderer = sdl3.Renderer(window)
         try:
             with ttf.Font(str(FONT), 32) as font:

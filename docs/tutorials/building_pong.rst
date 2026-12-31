@@ -60,7 +60,7 @@ resizing the window scales the whole court cleanly.
 Asset-free score rendering
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Because core ``py-sdl3`` has no font renderer, digits ``0``–``9`` are encoded
+Because core ``sdl3-python`` has no font renderer, digits ``0``–``9`` are encoded
 as 3 × 5 grids of ``"1"``/``"0"`` strings and drawn with
 :meth:`Renderer.fill_rect() <sdl3.Renderer.fill_rect>`.
 
@@ -84,4 +84,4 @@ Where to go next
 ----------------
 
 Explore the full :doc:`../api` reference for every module, class, function, and
-constant exposed by ``py-sdl3``.
+constant exposed by ``sdl3-python``.

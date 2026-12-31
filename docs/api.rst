@@ -1,7 +1,7 @@
 API reference
 =============
 
-The ``py-sdl3`` public API is exposed exclusively from the :mod:`sdl3` package
+The ``sdl3-python`` public API is exposed exclusively from the :mod:`sdl3` package
 and its satellite submodules. The compiled C bindings are private
 implementation details loaded as part of the package itself, not as a
 separately importable extension module. Reference pages are organized by

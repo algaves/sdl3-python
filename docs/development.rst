@@ -1,14 +1,14 @@
 Development
 ===========
 
-This page describes how to work on py-sdl3 itself: environments, checks,
+This page describes how to work on sdl3-python itself: environments, checks,
 tooling, and how versions are kept compatible.
 
 Development environments
 ------------------------
 
 The project is developed with `uv <https://docs.astral.sh/uv/>`__. Because
-py-sdl3 supports Python 3.8 up to free-threaded 3.15, it is normal to keep
+sdl3-python supports Python 3.8 up to free-threaded 3.15, it is normal to keep
 more than one environment:
 
 .. code-block:: console
@@ -89,11 +89,21 @@ CI
 ``.github/workflows/tests.yml`` runs:
 
 * lint job (Ruff check/format, mypy strict),
+* a Clang job (``clang-format --dry-run --Werror`` and ``clang-tidy``),
 * the test suite on CPython 3.10–3.15 (``ubuntu-24.04``),
 * legacy 3.8/3.9 jobs installed through uv,
-* a Windows job on Python 3.8 (exercises the MSVC/multi-config build path),
+* a Windows job on Python 3.8 (exercises the MSVC/multi-config build path;
+  libpng/FreeType come from vcpkg),
 * free-threaded 3.14t/3.15t jobs, including an assertion that importing
   ``sdl3`` keeps the GIL disabled.
+
+The Linux jobs install the SDL build dependencies, including ``libpng-dev``
+and ``libfreetype-dev`` for the default satellite modules.
+
+``.github/workflows/docs.yml`` builds the Sphinx documentation with warnings
+treated as errors on every pull request and push to ``main``, and deploys the
+built HTML to GitHub Pages from ``main`` (or a manual dispatch on ``main``).
+The repository's Pages source must be set to **GitHub Actions**.
 
 Building the docs
 -----------------

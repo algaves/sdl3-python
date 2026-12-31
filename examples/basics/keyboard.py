@@ -16,7 +16,7 @@ SPEED = 260.0  # pixels per second
 def main() -> None:
     sdl3.init(sdl3.INIT_VIDEO | sdl3.INIT_EVENTS)
     try:
-        window = sdl3.Window("py-sdl3 keyboard", 640, 480, sdl3.WINDOW_RESIZABLE)
+        window = sdl3.Window("sdl3-python keyboard", 640, 480, sdl3.WINDOW_RESIZABLE)
         renderer = sdl3.Renderer(window)
         try:
             width, height = 640.0, 480.0
@@ -57,7 +57,7 @@ def main() -> None:
                 x = max(0.0, min(x, width - SQUARE))
                 y = max(0.0, min(y, height - SQUARE))
 
-                window.title = f"py-sdl3 keyboard ({len(held)} held)"
+                window.title = f"sdl3-python keyboard ({len(held)} held)"
                 renderer.draw_color = (20, 24, 32)
                 renderer.clear()
                 renderer.draw_color = (255, 0, 0)

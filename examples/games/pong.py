@@ -1,4 +1,4 @@
-"""Pong: a complete playable game built only on py-sdl3's core API.
+"""Pong: a complete playable game built only on sdl3-python's core API.
 
 Single player against a simple paddle AI.
 
@@ -322,10 +322,10 @@ def render(renderer: sdl3.Renderer, state: GameState, sx: float, sy: float) -> N
 
 def title_for(state: GameState) -> str:
     if state.game_over:
-        return f"py-sdl3 Pong - PLAYER {state.winner} WINS (SPACE to restart)"
+        return f"sdl3-python Pong - PLAYER {state.winner} WINS (SPACE to restart)"
     if state.paused:
-        return "py-sdl3 Pong - PAUSED (SPACE to resume)"
-    return "py-sdl3 Pong"
+        return "sdl3-python Pong - PAUSED (SPACE to resume)"
+    return "sdl3-python Pong"
 
 
 def main() -> None:
@@ -336,7 +336,7 @@ def main() -> None:
         print(f"audio unavailable, continuing silently: {exc}")
     beeper = Beeper(enabled=True)
     try:
-        window = sdl3.Window("py-sdl3 Pong", 800, 600, sdl3.WINDOW_RESIZABLE)
+        window = sdl3.Window("sdl3-python Pong", 800, 600, sdl3.WINDOW_RESIZABLE)
         renderer = sdl3.Renderer(window)
         try:
             state = GameState()

@@ -9,7 +9,7 @@ A minimal windowed event loop:
 
    sdl3.init(sdl3.INIT_VIDEO)
 
-   window = sdl3.Window("Hello py-sdl3", 640, 480, sdl3.WINDOW_RESIZABLE)
+   window = sdl3.Window("Hello sdl3-python", 640, 480, sdl3.WINDOW_RESIZABLE)
    renderer = sdl3.Renderer(window)
 
    running = True

@@ -17,7 +17,7 @@ try:
     )
 except ImportError as exc:  # pragma: no cover - depends on build configuration
     raise ImportError(
-        "sdl3.gpu is not available: this build of py-sdl3 was configured without GPU support"
+        "sdl3.gpu is not available: this build of sdl3-python was configured without GPU support"
     ) from exc
 
 __all__ = [
