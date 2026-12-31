@@ -246,6 +246,9 @@ if(PYSDL3_WITH_SHADERCROSS)
   list(APPEND PYSDL3_SATELLITE_DEFS PYSDL3_HAS_SHADERCROSS=1)
 endif()
 target_link_libraries(pysdl3 PRIVATE SDL3::SDL3-static ${PYSDL3_SATELLITE_LIBS})
+if(APPLE)
+  target_link_options(pysdl3 PRIVATE "-undefined" "dynamic_lookup")
+endif()
 # The native package initializer lives at sdl3/__init__<EXT_SUFFIX>, so there
 # is no separately importable C extension module.
 set_target_properties(pysdl3 PROPERTIES OUTPUT_NAME "__init__" PREFIX "" SUFFIX "${EXT_SUFFIX}")
