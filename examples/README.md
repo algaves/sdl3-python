@@ -15,8 +15,11 @@ explicitly (the examples no longer force them), e.g. for a headless smoke run:
 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy timeout 30 python examples/basics/keyboard.py
 ```
 
-All examples run until you quit them (Esc or the window close button);
-`audio_tone.py` plays a short synthesized tone and exits on its own.
+Interactive examples run until you quit them (Esc or the window close
+button). `audio_tone.py`, `mixer_playback.py`, the `net_*` examples,
+`gpu_device.py`, and `shaders.py` finish on their own. Examples that need an
+optional module report a clear message and exit with status 0 when the module
+is not available in the current build.
 
 ## Basics
 
@@ -26,7 +29,7 @@ All examples run until you quit them (Esc or the window close button);
 | `basics/window_loop.py` | same loop, dummy-driver friendly | core |
 | `basics/keyboard.py` | `get_keyboard_state()` polling, key events, key/scancode/mod | core |
 | `basics/audio_tone.py` | `AudioDevice`: queue synthesized samples, device properties | core |
-| `basics/textures.py` | `sdl3.image`: PNG/WebP/SVG/GIF loading, Surface → Texture | `sdl3.image` |
+| `basics/textures.py` | `sdl3.image`: PNG/JPEG/SVG/GIF loading, Surface → Texture | `sdl3.image` |
 | `basics/sprites.py` | sprite-atlas animation and movement | `sdl3.image` |
 | `basics/text.py` | `sdl3.ttf`: Font properties, measure, render to texture | `sdl3.ttf` |
 | `basics/mixer_playback.py` | `sdl3.mixer`: play/pause/stop/fade, gain, format switching | `sdl3.mixer` |
@@ -48,7 +51,8 @@ report a clear message when it is not built on the current platform.
 
 ## Assets
 
-`assets/` holds royalty-free art used by the module examples (CC0 textures from
-ambientCG, CC0 sprites from Kenney, a CC0/OFL font, and short clips generated
-for this project). Every file's source, author, license, and SHA-256 is listed
-in `assets/CREDITS.md`. Nothing here is required by the core examples.
+`assets/` holds small, self-contained assets used by the module examples:
+procedurally generated textures/sprites/audio (CC0 1.0), a short tone, HLSL
+shader sources, and the Noto Sans Regular font (SIL OFL 1.1, license text
+alongside it). Every file's source, author, license, and SHA-256 is listed in
+`assets/CREDITS.md`. Nothing here is required by the core examples.

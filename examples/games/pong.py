@@ -336,39 +336,43 @@ def main() -> None:
         print(f"audio unavailable, continuing silently: {exc}")
     beeper = Beeper(enabled=True)
     try:
-        with sdl3.Window("py-sdl3 Pong", 800, 600, sdl3.WINDOW_RESIZABLE) as window:
-            with sdl3.Renderer(window) as renderer:
-                state = GameState()
-                reset_match(state)
-                last_title = ""
-                running = True
-                previous = time.perf_counter()
-                accumulator = 0.0
+        window = sdl3.Window("py-sdl3 Pong", 800, 600, sdl3.WINDOW_RESIZABLE)
+        renderer = sdl3.Renderer(window)
+        try:
+            state = GameState()
+            reset_match(state)
+            last_title = ""
+            running = True
+            previous = time.perf_counter()
+            accumulator = 0.0
 
-                while running:
-                    running = handle_events(state)
-                    if not running:
-                        break
+            while running:
+                running = handle_events(state)
+                if not running:
+                    break
 
-                    now = time.perf_counter()
-                    dt = min(now - previous, 0.05)
-                    previous = now
-                    held = frozenset(sdl3.get_keyboard_state())
-                    move_paddles(state, held, dt)
-                    accumulator += dt
-                    while accumulator >= PHYSICS_STEP:
-                        step_physics(state, PHYSICS_STEP, beeper, TARGET_SCORE)
-                        accumulator -= PHYSICS_STEP
+                now = time.perf_counter()
+                dt = min(now - previous, 0.05)
+                previous = now
+                held = frozenset(sdl3.get_keyboard_state())
+                move_paddles(state, held, dt)
+                accumulator += dt
+                while accumulator >= PHYSICS_STEP:
+                    step_physics(state, PHYSICS_STEP, beeper, TARGET_SCORE)
+                    accumulator -= PHYSICS_STEP
 
-                    width, height = window.size
-                    render(renderer, state, width / FIELD_W, height / FIELD_H)
+                width, height = window.size
+                render(renderer, state, width / FIELD_W, height / FIELD_H)
 
-                    title = title_for(state)
-                    if title != last_title:
-                        window.title = title
-                        last_title = title
+                title = title_for(state)
+                if title != last_title:
+                    window.title = title
+                    last_title = title
 
-                    time.sleep(0.004)
+                time.sleep(0.004)
+        finally:
+            renderer.close()
+            window.close()
     finally:
         beeper.close()
         sdl3.quit()
