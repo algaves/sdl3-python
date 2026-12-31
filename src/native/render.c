@@ -43,6 +43,22 @@ renderer_state(RendererObject *self, ModuleState *st, const char **errmsg, PyObj
     return self->ren;
 }
 
+SDL_Renderer *
+pysdl3_renderer_valid(ModuleState *st, PyObject *obj)
+{
+    if (!PyObject_TypeCheck(obj, (PyTypeObject *)st->t_renderer)) {
+        return NULL;
+    }
+    RendererObject *r = (RendererObject *)obj;
+    if (!r->ren || !r->window || r->gen != st->generation) {
+        return NULL;
+    }
+    if (!((WindowObject *)r->window)->win) {
+        return NULL;
+    }
+    return r->ren;
+}
+
 /* Must be called with st->lock held. *to_unref receives owned references to
    release after unlocking. */
 static void
@@ -427,6 +443,190 @@ Renderer_draw_rect(PyObject *self_obj, PyObject *args, PyObject *kwds)
     return pysdl3_check_result(st, ok, errbuf);
 }
 
+PyDoc_STRVAR(Renderer_create_texture_from_surface_doc,
+             "create_texture_from_surface(surface: Surface) -> Texture\n\n"
+             "Create a texture copied from a Surface.");
+
+static PyObject *
+Renderer_create_texture_from_surface(PyObject *self_obj, PyObject *args, PyObject *kwds)
+{
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    static char *kwlist[] = {"surface", NULL};
+    PyObject *surface_obj;
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "O:create_texture_from_surface", kwlist,
+                                     &surface_obj)) {
+        return NULL;
+    }
+    TextureObject *wrapped = pysdl3_texture_alloc(st);
+    if (!wrapped) {
+        return NULL;
+    }
+    bool ok = false;
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    const char *errmsg = NULL;
+    const char *surfmsg = NULL;
+    PyObject *to_unref = NULL;
+    PYSDL3_LOCK(st);
+    SDL_Renderer *ren = renderer_state((RendererObject *)self_obj, st, &errmsg, &to_unref);
+    if (ren) {
+        SDL_Surface *surf = pysdl3_surface_ptr(st, surface_obj, &surfmsg);
+        if (surf) {
+            SDL_ClearError();
+            SDL_Texture *tex = SDL_CreateTextureFromSurface(ren, surf);
+            if (!tex) {
+                pysdl3_capture_error(errbuf, sizeof errbuf);
+            } else {
+                wrapped->tex = tex;
+                wrapped->renderer = Py_NewRef(self_obj);
+                wrapped->gen = st->generation;
+                ok = true;
+            }
+        }
+    }
+    PYSDL3_UNLOCK(st);
+    Py_XDECREF(to_unref);
+    if (errmsg) {
+        Py_DECREF(wrapped);
+        PyErr_SetString(PyExc_ValueError, errmsg);
+        return NULL;
+    }
+    if (surfmsg) {
+        Py_DECREF(wrapped);
+        PyErr_SetString(PyExc_TypeError, surfmsg);
+        return NULL;
+    }
+    if (!ok) {
+        Py_DECREF(wrapped);
+        return pysdl3_raise(st, errbuf);
+    }
+    return (PyObject *)wrapped;
+}
+
+static int
+parse_optional_float(PyObject *obj, double default_value, double *out)
+{
+    if (!obj || obj == Py_None) {
+        *out = default_value;
+        return 0;
+    }
+    *out = PyFloat_AsDouble(obj);
+    return PyErr_Occurred() ? -1 : 0;
+}
+
+static int
+parse_src_rect(PyObject *obj, SDL_FRect *dst)
+{
+    if (!obj || obj == Py_None) {
+        return 0;
+    }
+    PyObject *seq = PySequence_Fast(obj, "src must be a sequence of 4 numbers");
+    if (!seq) {
+        return -1;
+    }
+    if (PySequence_Fast_GET_SIZE(seq) != 4) {
+        Py_DECREF(seq);
+        PyErr_SetString(PyExc_ValueError, "src must have 4 values (x, y, w, h)");
+        return -1;
+    }
+    double vals[4];
+    for (int i = 0; i < 4; i++) {
+        vals[i] = PyFloat_AsDouble(PySequence_Fast_GET_ITEM(seq, i));
+        if (vals[i] == -1.0 && PyErr_Occurred()) {
+            Py_DECREF(seq);
+            return -1;
+        }
+    }
+    Py_DECREF(seq);
+    dst->x = (float)vals[0];
+    dst->y = (float)vals[1];
+    dst->w = (float)vals[2];
+    dst->h = (float)vals[3];
+    return 0;
+}
+
+PyDoc_STRVAR(Renderer_draw_texture_doc,
+             "draw_texture(texture, x=0.0, y=0.0, w=None, h=None, src=None) -> None\n\n"
+             "Draw a texture at (x, y). By default the whole texture is drawn at its\n"
+             "natural size; w/h scale the destination and src=(sx, sy, sw, sh) selects\n"
+             "a source rectangle.");
+
+static PyObject *
+Renderer_draw_texture(PyObject *self_obj, PyObject *args, PyObject *kwds)
+{
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    static char *kwlist[] = {"texture", "x", "y", "w", "h", "src", NULL};
+    PyObject *tex_obj;
+    double x = 0.0, y = 0.0;
+    PyObject *w_obj = Py_None, *h_obj = Py_None, *src_obj = Py_None;
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "O|ddOOO:draw_texture", kwlist, &tex_obj, &x, &y,
+                                     &w_obj, &h_obj, &src_obj)) {
+        return NULL;
+    }
+    double w = 0.0, h = 0.0;
+    if (parse_optional_float(w_obj, -1.0, &w) < 0 || parse_optional_float(h_obj, -1.0, &h) < 0) {
+        return NULL;
+    }
+    SDL_FRect src = {0.0f, 0.0f, 0.0f, 0.0f};
+    bool has_src = src_obj && src_obj != Py_None;
+    if (parse_src_rect(src_obj, &src) < 0) {
+        return NULL;
+    }
+    bool ok = true;
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    const char *errmsg = NULL;
+    const char *texmsg = NULL;
+    PyObject *to_unref = NULL;
+    PYSDL3_LOCK(st);
+    SDL_Renderer *ren = renderer_state((RendererObject *)self_obj, st, &errmsg, &to_unref);
+    if (ren) {
+        SDL_Texture *tex = pysdl3_texture_ptr(st, tex_obj, &texmsg);
+        if (tex) {
+            if (w < 0.0 || h < 0.0) {
+                float tw = 0.0f, th = 0.0f;
+                SDL_GetTextureSize(tex, &tw, &th);
+                if (has_src) {
+                    if (w < 0.0) {
+                        w = src.w;
+                    }
+                    if (h < 0.0) {
+                        h = src.h;
+                    }
+                } else {
+                    if (w < 0.0) {
+                        w = tw;
+                    }
+                    if (h < 0.0) {
+                        h = th;
+                    }
+                }
+            }
+            SDL_FRect dst = {(float)x, (float)y, (float)w, (float)h};
+            SDL_ClearError();
+            ok = SDL_RenderTexture(ren, tex, has_src ? &src : NULL, &dst);
+            if (!ok) {
+                pysdl3_capture_error(errbuf, sizeof errbuf);
+            }
+        }
+    }
+    PYSDL3_UNLOCK(st);
+    Py_XDECREF(to_unref);
+    if (errmsg) {
+        PyErr_SetString(PyExc_ValueError, errmsg);
+        return NULL;
+    }
+    if (texmsg) {
+        PyErr_SetString(PyExc_TypeError, texmsg);
+        return NULL;
+    }
+    return pysdl3_check_result(st, ok, errbuf);
+}
+
 PyDoc_STRVAR(Renderer_destroy_doc, "destroy() -> None\n\nDestroy the renderer.");
 
 static PyObject *
@@ -493,6 +693,11 @@ static PyMethodDef Renderer_methods[] = {
      Renderer_fill_rect_doc},
     {"draw_rect", (PyCFunction)(void (*)(void))Renderer_draw_rect, METH_VARARGS | METH_KEYWORDS,
      Renderer_draw_rect_doc},
+    {"create_texture_from_surface",
+     (PyCFunction)(void (*)(void))Renderer_create_texture_from_surface,
+     METH_VARARGS | METH_KEYWORDS, Renderer_create_texture_from_surface_doc},
+    {"draw_texture", (PyCFunction)(void (*)(void))Renderer_draw_texture,
+     METH_VARARGS | METH_KEYWORDS, Renderer_draw_texture_doc},
     {"destroy", Renderer_destroy, METH_NOARGS, Renderer_destroy_doc},
     {"close", Renderer_close, METH_NOARGS, Renderer_close_doc},
     {"__enter__", Renderer_enter, METH_NOARGS, Renderer_enter_doc},

@@ -261,8 +261,7 @@ static PyType_Slot EventIterator_slots[] = {
 };
 
 static PyType_Spec EventIterator_spec = {
-    "sdl3._sdl3.EventIterator", sizeof(EventIteratorObject), 0,
-    Py_TPFLAGS_DEFAULT,         EventIterator_slots,
+    "sdl3._EventIterator", sizeof(EventIteratorObject), 0, Py_TPFLAGS_DEFAULT, EventIterator_slots,
 };
 
 static PyObject *

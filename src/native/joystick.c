@@ -299,7 +299,7 @@ static PyType_Slot DeviceSeq_slots[] = {
 };
 
 static PyType_Spec DeviceSeq_spec = {
-    "sdl3._sdl3.DeviceSequence", sizeof(DeviceSeqObject), 0, Py_TPFLAGS_DEFAULT, DeviceSeq_slots,
+    "sdl3._DeviceSequence", sizeof(DeviceSeqObject), 0, Py_TPFLAGS_DEFAULT, DeviceSeq_slots,
 };
 
 static PyObject *
