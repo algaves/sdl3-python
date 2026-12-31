@@ -1,8 +1,28 @@
 Installation
 ============
 
-Requirements
-------------
+Platform availability
+---------------------
+
+Precompiled wheels are published for **Windows**. On **Linux** and **macOS**,
+``pip`` automatically builds the package from the source distribution (``sdist``):
+
+=================== ============== =========================
+Platform            Architecture   Distribution
+=================== ============== =========================
+Windows             x86 (32-bit)   Wheel (Python 3.8–3.15)
+Windows             AMD64 (64-bit) Wheel (Python 3.10–3.15)
+Windows             ARM64          Wheel (Python 3.11–3.15)
+Linux (glibc/musl)  All            Source (``sdist``)
+macOS               All            Source (``sdist``)
+=================== ============== =========================
+
+.. code-block:: console
+
+   pip install sdl3-python
+
+Requirements (source builds)
+----------------------------
 
 * Python 3.8 or newer (3.8.10 for Windows 7 — the last official CPython
   release supporting it).
@@ -11,17 +31,79 @@ Requirements
   libraries (SDL3_image 3.4.10, SDL3_ttf 3.2.2, SDL3_mixer 3.2.6, SDL3_net
   3.2.0) are fetched as static libraries via CMake ``FetchContent``.
 * Development libraries for building the default satellite modules: libpng
-  and FreeType (for SDL3_image and SDL3_ttf; on Debian/Ubuntu
-  ``libpng-dev libfreetype-dev``). SDL3_mixer is built with only built-in
-  WAVE/AIFF/VOC/AU decoding, and SDL3_net has no external dependencies. The
-  resulting extension links libpng and FreeType dynamically at runtime.
+  and FreeType (for SDL3_image and SDL3_ttf). SDL3_mixer is built with only
+  built-in WAVE/AIFF/VOC/AU decoding, and SDL3_net has no external
+  dependencies. The resulting extension links libpng and FreeType dynamically
+  at runtime.
 
-From source
------------
+System dependencies for source builds
+-------------------------------------
+
+Install the compiler, CMake, and SDL3/satellite development headers before
+running ``pip install``:
+
+**Debian / Ubuntu:**
+
+.. code-block:: console
+
+   sudo apt-get update
+   sudo apt-get install -y build-essential cmake \
+     libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
+     libxfixes-dev libxi-dev libxtst-dev libxkbcommon-dev libwayland-dev \
+     wayland-protocols libegl1-mesa-dev libgl1-mesa-dev libgbm-dev libdrm-dev \
+     libasound2-dev libpulse-dev libdbus-1-dev libpng-dev libfreetype-dev
+
+**Fedora / RHEL:**
+
+.. code-block:: console
+
+   sudo dnf install -y gcc cmake \
+     libX11-devel libXext-devel libXrandr-devel libXcursor-devel \
+     libXfixes-devel libXi-devel libXtst-devel libxkbcommon-devel \
+     wayland-devel wayland-protocols-devel \
+     mesa-libEGL-devel mesa-libGL-devel mesa-libgbm-devel libdrm-devel \
+     alsa-lib-devel pulseaudio-libs-devel dbus-devel \
+     libpng-devel freetype-devel
+
+**Alpine (musl):**
+
+.. code-block:: console
+
+   sudo apk add --no-cache build-base cmake \
+     libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
+     libxfixes-dev libxi-dev libxtst-dev libxkbcommon-dev \
+     wayland-dev wayland-protocols mesa-dev libdrm-dev \
+     alsa-lib-dev pulseaudio-dev dbus-dev \
+     libpng-dev freetype-dev
+
+**macOS (Homebrew):**
+
+.. code-block:: console
+
+   brew install cmake libpng freetype
+
+Installing from source with pip
+-------------------------------
+
+On Linux and macOS, ``pip install sdl3-python`` compiles from source
+automatically. To force a source build on any platform (for example to pass
+custom ``CMAKE_ARGS`` such as enabling ``sdl3.shadercross``):
+
+.. code-block:: console
+
+   pip install --no-binary sdl3-python sdl3-python
+
+Or from a local checkout:
 
 .. code-block:: console
 
    pip install -e .
+
+To pass CMake options during a ``pip`` install:
+
+.. code-block:: console
+
+   CMAKE_ARGS="-DPYSDL3_WITH_SHADERCROSS=ON" pip install --no-binary sdl3-python sdl3-python
 
 The ``setuptools`` custom ``build_ext`` runs CMake, which fetches and builds
 SDL3 3.4.22 statically and links it into the native :mod:`sdl3` package
