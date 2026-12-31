@@ -1,4 +1,6 @@
+import importlib
 import os
+import sys
 
 import pytest
 
@@ -194,3 +196,42 @@ def test_key_constants() -> None:
     assert sdl3.SDLK_A == 97  # letter keys use uppercase names
     assert sdl3.SDLK_F1 == 0x4000003A
     assert sum(1 for name in dir(sdl3) if name.startswith("SDLK_")) >= 250
+
+
+def test_private_extension_module_hidden() -> None:
+    assert hasattr(sdl3, "__path__")
+    assert not hasattr(sdl3, "_sdl3")
+    assert "sdl3._sdl3" not in sys.modules
+    with pytest.raises(ModuleNotFoundError):
+        importlib.import_module("sdl3._sdl3")
+
+
+def test_all_is_sorted_public_names() -> None:
+    assert sdl3.__all__ == sorted(sdl3.__all__)
+    assert all(not name.startswith("_") for name in sdl3.__all__)
+    assert {"Window", "Renderer", "Surface", "Texture", "Event"} <= set(sdl3.__all__)
+
+
+def test_satellites_exposed_via_submodules() -> None:
+    for name, backing in (
+        ("image", ("image_load", "image_load_texture", "image_save_png")),
+        ("ttf", ("Font", "TTF_STYLE_BOLD")),
+        ("mixer", ("Mixer", "Audio", "Track")),
+        (
+            "net",
+            (
+                "Address",
+                "Server",
+                "Stream",
+                "DatagramSocket",
+                "resolve_hostname",
+                "connect",
+            ),
+        ),
+        ("gpu", ("Device", "Shader", "get_driver", "get_num_drivers")),
+    ):
+        module = importlib.import_module(f"sdl3.{name}")
+        assert getattr(sdl3, name) is module
+        assert module.__name__ == f"sdl3.{name}"
+        for attr in backing:
+            assert not hasattr(sdl3, attr), attr
