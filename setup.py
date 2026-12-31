@@ -28,6 +28,14 @@ class CMakeBuildExt(build_ext):
         build_temp = Path(self.build_temp).resolve()
         suffix = sysconfig.get_config_var("EXT_SUFFIX") or ".so"
         extra_cmake_args = shlex.split(os.environ.get("CMAKE_ARGS", ""), posix=os.name != "nt")
+        if os.name == "nt" and sysconfig.get_platform() == "win32" and "-A" not in extra_cmake_args:
+            extra_cmake_args = ["-A", "Win32", *extra_cmake_args]
+
+        cache_file = build_dir / "CMakeCache.txt"
+        if cache_file.exists():
+            cache_text = cache_file.read_text(encoding="utf-8", errors="ignore")
+            if f"PYTHON_EXECUTABLE:UNINITIALIZED={sys.executable}" not in cache_text:
+                shutil.rmtree(build_dir)
 
         subprocess.run(
             [
