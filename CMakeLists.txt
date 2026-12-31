@@ -223,6 +223,14 @@ endif()
 file(GLOB SDL3_NATIVE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/native/*.c")
 add_library(pysdl3 MODULE ${SDL3_NATIVE_SOURCES})
 target_include_directories(pysdl3 PRIVATE "${PYTHON_HEADER_DIR}")
+if(WIN32)
+  execute_process(
+    COMMAND "${PYTHON_EXECUTABLE}" -c "import os, sys; print(os.path.join(sys.base_prefix, 'libs'))"
+    OUTPUT_VARIABLE PYTHON_LIBS_DIR
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+  )
+  target_link_directories(pysdl3 PRIVATE "${PYTHON_LIBS_DIR}")
+endif()
 set(PYSDL3_SATELLITE_LIBS)
 set(PYSDL3_SATELLITE_DEFS)
 if(PYSDL3_WITH_IMAGE)
