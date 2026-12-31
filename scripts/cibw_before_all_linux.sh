@@ -20,12 +20,14 @@ elif command -v dnf >/dev/null 2>&1; then
     libpng-devel freetype-devel
 else
   yum install -y \
-    cmake3 \
     libX11-devel libXext-devel libXrandr-devel libXcursor-devel \
     libXfixes-devel libXi-devel libXtst-devel libxkbcommon-devel \
     wayland-devel wayland-protocols-devel \
     mesa-libEGL-devel mesa-libGL-devel mesa-libgbm-devel libdrm-devel \
     alsa-lib-devel pulseaudio-libs-devel dbus-devel \
     libpng-devel freetype-devel
-  ln -sf /usr/bin/cmake3 /usr/local/bin/cmake
+  if ! command -v cmake >/dev/null 2>&1; then
+    /opt/python/cp310-cp310/bin/pip install --no-cache-dir "cmake>=3.16"
+    ln -sf /opt/python/cp310-cp310/bin/cmake /usr/local/bin/cmake
+  fi
 fi
