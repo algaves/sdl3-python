@@ -85,25 +85,62 @@ running ``pip install``:
 Installing from source with pip
 -------------------------------
 
-On Linux and macOS, ``pip install sdl3-python`` compiles from source
-automatically. To force a source build on any platform (for example to pass
-custom ``CMAKE_ARGS`` such as enabling ``sdl3.shadercross``):
+You can install from source either from the **source distribution (``sdist``)**
+or directly from the **Git repository**.
+
+**Option 1 — From the ``sdist`` (PyPI or release tarball):**
+
+On Linux and macOS, ``pip`` automatically downloads and builds the ``sdist``
+from PyPI:
+
+.. code-block:: console
+
+   pip install sdl3-python
+
+To force building from the ``sdist`` on any platform (including Windows, or
+when passing custom ``CMAKE_ARGS``):
 
 .. code-block:: console
 
    pip install --no-binary sdl3-python sdl3-python
 
-Or from a local checkout:
+You can also install from a ``.tar.gz`` downloaded from the GitHub Release:
 
 .. code-block:: console
 
+   pip install sdl3-python-2026a0.tar.gz
+
+**Option 2 — Directly from the Git repository:**
+
+Install the latest ``main`` branch without cloning manually:
+
+.. code-block:: console
+
+   pip install git+https://github.com/algaves/sdl3-python.git
+
+Or pin to a specific release tag (for example ``v2026a0``):
+
+.. code-block:: console
+
+   pip install git+https://github.com/algaves/sdl3-python.git@v2026a0
+
+Or clone the repository for local development (editable install):
+
+.. code-block:: console
+
+   git clone https://github.com/algaves/sdl3-python.git
+   cd sdl3-python
    pip install -e .
 
-To pass CMake options during a ``pip`` install:
+**Passing CMake options:**
+
+With either option, pass CMake flags through ``CMAKE_ARGS`` (for example to
+enable ``sdl3.shadercross``):
 
 .. code-block:: console
 
    CMAKE_ARGS="-DPYSDL3_WITH_SHADERCROSS=ON" pip install --no-binary sdl3-python sdl3-python
+   CMAKE_ARGS="-DPYSDL3_WITH_SHADERCROSS=ON" pip install git+https://github.com/algaves/sdl3-python.git@v2026a0
 
 The ``setuptools`` custom ``build_ext`` runs CMake, which fetches and builds
 SDL3 3.4.22 statically and links it into the native :mod:`sdl3` package
