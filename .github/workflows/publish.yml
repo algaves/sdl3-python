@@ -57,13 +57,14 @@ jobs:
 
   build-wheels:
     name: wheels (${{ matrix.label }})
-    runs-on: windows-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
           # Windows 32-bit (x86) — Python 3.8–3.9 via cibuildwheel 2.23.3
           - label: windows-x86-py38-39
+            os: windows-latest
             arch: x86
             cmake_arch: Win32
             vcpkg_triplet: x86-windows
@@ -72,6 +73,7 @@ jobs:
 
           # Windows 32-bit (x86) — Python 3.10–3.15
           - label: windows-x86-py310-315
+            os: windows-latest
             arch: x86
             cmake_arch: Win32
             vcpkg_triplet: x86-windows
@@ -80,14 +82,16 @@ jobs:
 
           # Windows 64-bit (AMD64) — Python 3.10–3.15
           - label: windows-amd64-py310-315
+            os: windows-latest
             arch: AMD64
             cmake_arch: x64
             vcpkg_triplet: x64-windows
             cibw_version: "4.4.0"
             cibw_build: "cp310-win_amd64 cp311-win_amd64 cp312-win_amd64 cp313-win_amd64 cp314-win_amd64 cp315-win_amd64"
 
-          # Windows ARM64 — Python 3.11–3.15
+          # Windows ARM64 — Python 3.11–3.15 (native ARM64 runner so python3X.lib matches)
           - label: windows-arm64-py311-315
+            os: windows-11-arm
             arch: ARM64
             cmake_arch: ARM64
             vcpkg_triplet: arm64-windows
@@ -105,11 +109,13 @@ jobs:
         run: |
           & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install "libpng:${{ matrix.vcpkg_triplet }}" "freetype:${{ matrix.vcpkg_triplet }}"
           $toolchain = (Join-Path $env:VCPKG_INSTALLATION_ROOT 'scripts/buildsystems/vcpkg.cmake') -replace '\\', '/'
+          $vcpkgBin = (Join-Path $env:VCPKG_INSTALLATION_ROOT "installed\${{ matrix.vcpkg_triplet }}\bin")
           "CMAKE_ARGS=-A ${{ matrix.cmake_arch }} -DCMAKE_TOOLCHAIN_FILE=$toolchain -DVCPKG_TARGET_TRIPLET=${{ matrix.vcpkg_triplet }}" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "VCPKG_BIN=$vcpkgBin" | Out-File -FilePath $env:GITHUB_ENV -Append
 
-      - name: Install cibuildwheel
+      - name: Install cibuildwheel and delvewheel
         shell: bash
-        run: python -m pip install "cibuildwheel==${{ matrix.cibw_version }}"
+        run: python -m pip install "cibuildwheel==${{ matrix.cibw_version }}" delvewheel
 
       - name: Build wheels
         shell: bash
@@ -118,6 +124,7 @@ jobs:
           CIBW_ARCHS_WINDOWS: ${{ matrix.arch }}
           CIBW_BUILD_VERBOSITY: 1
           CIBW_ENVIRONMENT_WINDOWS: CMAKE_ARGS="${{ env.CMAKE_ARGS }}"
+          CIBW_REPAIR_WHEEL_COMMAND_WINDOWS: delvewheel repair --add-path "${{ env.VCPKG_BIN }}" -w {dest_dir} {wheel}
           CIBW_TEST_SKIP: "*"
         run: python -m cibuildwheel --output-dir dist .
 
