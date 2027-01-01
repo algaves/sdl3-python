@@ -41,6 +41,9 @@ class AsyncIOQueue:
     * **Reaper mode**: call :meth:`start` to spawn a background daemon thread
       that waits on the queue and resolves futures via
       ``loop.call_soon_threadsafe``. Call :meth:`stop` to join the thread.
+
+    Where threads cannot be started (Pyodide), :meth:`start` uses a task on the
+    running event loop instead, which calls :meth:`pump` until stopped.
     """
 
     def __init__(self) -> None:
@@ -50,6 +53,7 @@ class AsyncIOQueue:
         self._pending: dict[int, tuple[asyncio.Future[Any], asyncio.AbstractEventLoop, Any]] = {}
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
+        self._task: asyncio.Task[None] | None = None
 
     @property
     def closed(self) -> bool:
@@ -58,8 +62,11 @@ class AsyncIOQueue:
 
     @property
     def running(self) -> bool:
-        """Return ``True`` if the background reaper thread is running."""
-        return self._thread is not None and self._thread.is_alive()
+        """Return ``True`` if the background reaper thread or task is running."""
+        if self._thread is not None:
+            return self._thread.is_alive()
+        task = self._task
+        return task is not None and not task.done() and not task.get_loop().is_closed()
 
     def _allocate_token(
         self,
@@ -133,27 +140,52 @@ class AsyncIOQueue:
             if outcome is not None:
                 self._dispatch(outcome, from_thread=True)
 
+    async def _poll_loop(self) -> None:
+        # Leaves on its own once stop() drops the reference: cancelling makes
+        # Pyodide's event loop print a traceback.
+        while self._task is asyncio.current_task() and not self._raw.closed:
+            self.pump()
+            await asyncio.sleep(0.005)
+
     def start(self) -> None:
-        """Start the background reaper daemon thread (idempotent)."""
+        """Start the background reaper (idempotent).
+
+        Raises :class:`RuntimeError` if threads are unavailable and no event
+        loop is running.
+        """
         if self._raw.closed:
             raise ValueError("AsyncIOQueue is closed")
-        if self._thread is not None and self._thread.is_alive():
+        if self.running:
             return
         self._stop_event.clear()
-        self._thread = threading.Thread(
+        thread = threading.Thread(
             target=self._reaper_loop,
             name="sdl3-asyncio-reaper",
             daemon=True,
         )
-        self._thread.start()
+        try:
+            thread.start()
+        except RuntimeError:
+            try:
+                loop = asyncio.get_running_loop()
+            except RuntimeError:
+                raise RuntimeError(
+                    "threads are unavailable: call start() inside a running event loop, "
+                    "or call pump() yourself"
+                ) from None
+            self._thread = None
+            self._task = loop.create_task(self._poll_loop())
+        else:
+            self._thread = thread
 
     def stop(self) -> None:
-        """Stop and join the background reaper thread (idempotent)."""
+        """Stop the background reaper (idempotent)."""
         self._stop_event.set()
         thread = self._thread
         if thread is not None and thread is not threading.current_thread():
             thread.join()
         self._thread = None
+        self._task = None
 
     def close(self) -> None:
         """Stop the reaper thread (if running) and destroy the queue."""
@@ -273,9 +305,9 @@ async def load_file(path: PathLike, *, queue: AsyncIOQueue | None = None) -> byt
     """
     owns_queue = queue is None
     active_queue = AsyncIOQueue() if queue is None else queue
-    if owns_queue:
-        active_queue.start()
     try:
+        if owns_queue:
+            active_queue.start()
         loop = asyncio.get_running_loop()
         token, future = active_queue._allocate_token(loop)
         try:
@@ -303,9 +335,9 @@ async def open(
     """
     owns_queue = queue is None
     active_queue = AsyncIOQueue() if queue is None else queue
-    if owns_queue:
-        active_queue.start()
     try:
+        if owns_queue:
+            active_queue.start()
         raw = _RawAsyncIO.open_async(path, mode)
     except Exception:
         if owns_queue:

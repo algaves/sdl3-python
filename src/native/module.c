@@ -290,6 +290,7 @@ sdl3_clear(PyObject *m)
     Py_CLEAR(st->t_gamepad);
     Py_CLEAR(st->t_device_sequence);
     Py_CLEAR(st->t_surface);
+    Py_CLEAR(st->t_surface_bytes);
     Py_CLEAR(st->t_texture);
     Py_CLEAR(st->t_font);
     Py_CLEAR(st->t_mixer);

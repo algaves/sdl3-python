@@ -172,6 +172,14 @@ app_run(PyObject *self, PyObject *args, PyObject *kwds)
                                      &event_cb, &quit_cb, &argv_obj)) {
         return NULL;
     }
+#ifdef __EMSCRIPTEN__
+    /* SDL registers a browser main loop and returns at once, leaving the
+       callback state dangling, and calls exit() when the app ends, which would
+       take the Python interpreter with it. */
+    PyErr_SetString(PyExc_NotImplementedError,
+                    "SDL_App main callbacks are not supported on Emscripten");
+    return NULL;
+#endif
     ModuleState *st = pysdl3_state_from_module(self);
     if (!st) {
         return NULL;

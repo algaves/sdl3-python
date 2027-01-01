@@ -1243,13 +1243,13 @@ storage_write_file(PyObject *self_obj, PyObject *args, PyObject *kwds)
 {
     static char *kwlist[] = {"path", "data", NULL};
     const char *path = NULL;
-    const char *data = NULL;
-    Py_ssize_t size = 0;
-    if (!PyArg_ParseTupleAndKeywords(args, kwds, "sy#:write_file", kwlist, &path, &data, &size)) {
+    Py_buffer data;
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "sy*:write_file", kwlist, &path, &data)) {
         return NULL;
     }
     ModuleState *st = pysdl3_state(self_obj);
     if (!st) {
+        PyBuffer_Release(&data);
         return NULL;
     }
     const char *errmsg = NULL;
@@ -1259,12 +1259,13 @@ storage_write_file(PyObject *self_obj, PyObject *args, PyObject *kwds)
     SDL_ClearError();
     SDL_Storage *s = storage_state(self_obj, st, &errmsg);
     if (s) {
-        ok = SDL_WriteStorageFile(s, path, data, (Uint64)size);
+        ok = SDL_WriteStorageFile(s, path, data.buf, (Uint64)data.len);
         if (!ok) {
             pysdl3_capture_error(errbuf, sizeof errbuf);
         }
     }
     PYSDL3_UNLOCK(st);
+    PyBuffer_Release(&data);
     if (!s) {
         PyErr_SetString(PyExc_ValueError, errmsg);
         return NULL;

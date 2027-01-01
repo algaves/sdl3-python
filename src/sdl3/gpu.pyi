@@ -4,6 +4,8 @@ import builtins
 from types import TracebackType
 from typing import Any, Iterable, NamedTuple
 
+from typing_extensions import Buffer as _Buffer
+
 from . import Window
 
 GPU_SHADERFORMAT_SPIRV: int
@@ -252,7 +254,7 @@ GPU_CUBEMAPFACE_NEGATIVEY: int
 GPU_CUBEMAPFACE_POSITIVEZ: int
 GPU_CUBEMAPFACE_NEGATIVEZ: int
 
-_Bytes = bytes | bytearray | memoryview
+_Bytes = _Buffer
 
 class ColorTargetBlendState(NamedTuple):
     src_color_blendfactor: int
@@ -344,7 +346,7 @@ class Device:
     def swapchain_format(self, window: Window) -> int: ...
     def create_shader(
         self,
-        code: bytes | bytearray | memoryview,
+        code: _Bytes,
         format: int,
         stage: int,
         entrypoint: str = "main",

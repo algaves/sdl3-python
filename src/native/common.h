@@ -79,6 +79,7 @@ typedef struct {
     PyObject *t_gamepad;
     PyObject *t_device_sequence;
     PyObject *t_surface;
+    PyObject *t_surface_bytes;
     PyObject *t_texture;
     PyObject *t_font;
     PyObject *t_mixer;
@@ -164,6 +165,11 @@ typedef struct {
     PyObject_HEAD
     SDL_Surface *surface;
     unsigned long gen;
+    Py_ssize_t exports; /* live buffer views; the surface outlives close() */
+    bool closed;
+    bool locked; /* SDL_LockSurface() held for the views */
+    Py_ssize_t shape[3];
+    Py_ssize_t strides[3];
 } SurfaceObject;
 
 typedef struct {

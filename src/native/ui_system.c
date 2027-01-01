@@ -13,6 +13,11 @@ ui_message_box(PyObject *self, PyObject *args, PyObject *kwds)
                                      &message, &window_obj)) {
         return NULL;
     }
+#if defined(PYSDL3_OS_EMSCRIPTEN)
+    /* SDL's message box sleeps with Asyncify, which Pyodide is built without. */
+    PyErr_SetString(PyExc_NotImplementedError, "Message boxes are not supported on Emscripten");
+    return NULL;
+#endif
     ModuleState *st = pysdl3_state_from_module(self);
     if (!st) {
         return NULL;
@@ -44,10 +49,7 @@ ui_message_box(PyObject *self, PyObject *args, PyObject *kwds)
 static PyObject *
 ui_tray_supported(PyObject *Py_UNUSED(self), PyObject *Py_UNUSED(ignored))
 {
-#if defined(PYSDL3_OS_EMSCRIPTEN)
-    PyErr_SetString(PyExc_NotImplementedError, "System tray is not supported on Emscripten");
-    return NULL;
-#elif defined(PYSDL3_OS_ANDROID)
+#if defined(PYSDL3_OS_EMSCRIPTEN) || defined(PYSDL3_OS_ANDROID)
     Py_RETURN_FALSE;
 #else
     Py_RETURN_TRUE;

@@ -388,6 +388,11 @@ if(PYSDL3_WITH_SHADERCROSS)
   list(APPEND PYSDL3_SATELLITE_DEFS PYSDL3_HAS_SHADERCROSS=1)
 endif()
 target_link_libraries(pysdl3 PRIVATE ${PYSDL3_SDL3_TARGET} ${PYSDL3_SATELLITE_LIBS})
+if(EMSCRIPTEN)
+  # SDL needs this for every keyboard event, and Pyodide's main module does not
+  # export it: compile Emscripten's own implementation into the extension.
+  target_sources(pysdl3 PRIVATE "${EMSCRIPTEN_ROOT_PATH}/system/lib/html5/dom_pk_codes.c")
+endif()
 if(APPLE)
   target_link_options(pysdl3 PRIVATE "-undefined" "dynamic_lookup")
 elseif(ANDROID AND NOT Python_Development.Module_FOUND)

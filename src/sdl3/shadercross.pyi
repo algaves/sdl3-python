@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from typing_extensions import Buffer as _Buffer
+
 SHADERCROSS_SHADERSTAGE_VERTEX: int
 SHADERCROSS_SHADERSTAGE_FRAGMENT: int
 SHADERCROSS_SHADERSTAGE_COMPUTE: int
@@ -14,15 +16,9 @@ def compile_spirv_from_hlsl(
     stage: int = 0,
     include_dir: str | None = None,
 ) -> bytes: ...
-def compile_dxbc_from_spirv(
-    spirv: bytes | bytearray | memoryview, entrypoint: str = "main", stage: int = 0
-) -> bytes: ...
-def compile_dxil_from_spirv(
-    spirv: bytes | bytearray | memoryview, entrypoint: str = "main", stage: int = 0
-) -> bytes: ...
-def transpile_msl_from_spirv(
-    spirv: bytes | bytearray | memoryview, entrypoint: str = "main", stage: int = 0
-) -> str: ...
+def compile_dxbc_from_spirv(spirv: _Buffer, entrypoint: str = "main", stage: int = 0) -> bytes: ...
+def compile_dxil_from_spirv(spirv: _Buffer, entrypoint: str = "main", stage: int = 0) -> bytes: ...
+def transpile_msl_from_spirv(spirv: _Buffer, entrypoint: str = "main", stage: int = 0) -> str: ...
 def reflect_graphics_spirv(
-    spirv: bytes | bytearray | memoryview,
+    spirv: _Buffer,
 ) -> dict[str, Any]: ...

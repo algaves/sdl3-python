@@ -1599,6 +1599,7 @@ sdl_render_module(PyObject *m)
         {"PIXELFORMAT_ABGR8888", (long)SDL_PIXELFORMAT_ABGR8888},
         {"PIXELFORMAT_BGRA8888", (long)SDL_PIXELFORMAT_BGRA8888},
         {"PIXELFORMAT_RGBA32", (long)SDL_PIXELFORMAT_RGBA32},
+        {"PIXELFORMAT_RGB24", (long)SDL_PIXELFORMAT_RGB24},
     };
     for (size_t i = 0; i < SDL_arraysize(constants); i++) {
         if (PyModule_AddIntConstant(m, constants[i].name, constants[i].value) < 0) {
