@@ -90,6 +90,45 @@ To read controllers, initialize :data:`sdl3.INIT_JOYSTICK` or
 The :attr:`~sdl3.Gamepad.axes` and :attr:`~sdl3.Gamepad.buttons` properties
 query live values on each access.
 
+5. Sensors (``sdl3.sensor``)
+----------------------------
+
+SDL3 models device motion sensors (such as accelerometers and gyroscopes on
+phones, tablets, handhelds, and modern controllers) as an independent subsystem
+initialized with :data:`sdl3.INIT_SENSOR`. Use the Pythonic
+``sdl3.sensor`` submodule to enumerate, open, update, and read sensors:
+
+.. code-block:: python
+
+   import sdl3
+   from sdl3 import sensor
+
+   sdl3.init_subsystem(sdl3.INIT_SENSOR)
+
+   for info in sensor.list_sensors():
+       print(info.id, info.name, info.type.name)
+
+   ids = sensor.get_ids()
+   if ids:
+       # Direct instantiation (close() is optional; GC also releases the handle)
+       dev = sensor.Sensor(ids[0])
+       sensor.update()
+       x, y, z = dev.data       # latest 3-axis sample
+       values = dev.read(6)     # explicit N-axis read
+       print(repr(dev), x, y, z, values)
+       dev.close()
+
+       # Or as a context manager:
+       with sensor.Sensor(ids[0]) as dev:
+           sensor.update()
+           print(dev.data)
+
+   sdl3.quit_subsystem(sdl3.INIT_SENSOR)
+
+You can also react to :data:`sdl3.EVENT_SENSOR_UPDATE` events inside your main
+event loop, reading ``event.which`` (the sensor instance ID) and ``event.data``
+(a 6-tuple of floats).
+
 Next steps
 ----------
 

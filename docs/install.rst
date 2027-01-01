@@ -113,7 +113,7 @@ You can also install from a ``.tar.gz`` downloaded from the GitHub Release:
 
 .. code-block:: console
 
-   pip install sdl3-python-2026a2.tar.gz
+   pip install sdl3-python-2026a3.tar.gz
 
 **Option 2 — Directly from the Git repository:**
 
@@ -123,11 +123,11 @@ Install the latest ``main`` branch without cloning manually:
 
    pip install git+https://github.com/algaves/sdl3-python.git
 
-Or pin to a specific release tag (for example ``v2026a2``):
+Or pin to a specific release tag (for example ``v2026a3``):
 
 .. code-block:: console
 
-   pip install git+https://github.com/algaves/sdl3-python.git@v2026a2
+   pip install git+https://github.com/algaves/sdl3-python.git@v2026a3
 
 Or clone the repository for local development (editable install):
 
@@ -145,13 +145,37 @@ enable ``sdl3.shadercross``):
 .. code-block:: console
 
    CMAKE_ARGS="-DPYSDL3_WITH_SHADERCROSS=ON" pip install --no-binary sdl3-python sdl3-python
-   CMAKE_ARGS="-DPYSDL3_WITH_SHADERCROSS=ON" pip install git+https://github.com/algaves/sdl3-python.git@v2026a2
+   CMAKE_ARGS="-DPYSDL3_WITH_SHADERCROSS=ON" pip install git+https://github.com/algaves/sdl3-python.git@v2026a3
 
-The ``setuptools`` custom ``build_ext`` runs CMake, which fetches and builds
-SDL3 3.4.22 statically and links it into the native :mod:`sdl3` package
-initializer (``sdl3/__init__<EXT_SUFFIX>``). There is no separately importable
-C extension module. If ``Python.h`` is not installed on the system, the build
+The ``scikit-build-core`` backend invokes CMake, which fetches and builds
+SDL3 3.4.22 statically by default (or shared when ``-DPYSDL3_SHARED_SDL=ON``
+is passed) and links it into the native :mod:`sdl3` package initializer
+(``sdl3/__init__<EXT_SUFFIX>``). There is no separately importable C extension
+module. If ``Python.h`` is not installed on the system, the build
 automatically fetches the matching CPython headers.
+
+Pyodide / WebAssembly (Python 3.10+)
+------------------------------------
+
+``sdl3-python`` includes experimental Emscripten/Pyodide build support
+targeting **Python 3.10+** (Pyodide does not support Python 3.8 or 3.9).
+
+* ``CMakeLists.txt`` enforces Python >= 3.10 when building under
+  ``EMSCRIPTEN``, keeps ``SDL_STATIC ON``, enables position-independent code,
+  and defaults ``PYSDL3_WITH_NET=OFF`` and ``PYSDL3_WITH_SHADERCROSS=OFF``.
+* Single-threaded builds without Emscripten pthreads safely disable
+  ``PYSDL3_LOCK`` in ``src/native/common.h``.
+* In the browser, use a non-blocking loop (``await asyncio.sleep(1 / 60)`` or
+  ``requestAnimationFrame``) instead of a blocking ``while running:`` loop so
+  the tab remains responsive. See ``examples/web/pyodide_demo.html``.
+
+To build a ``wasm32`` wheel locally with the matching Emscripten SDK:
+
+.. code-block:: console
+
+   pip install pyodide-build cmake ninja
+   CMAKE_ARGS="-DPYSDL3_WITH_NET=OFF -DPYSDL3_WITH_SHADERCROSS=OFF" \
+     pyodide build --outdir dist .
 
 CMake build options
 -------------------
@@ -162,10 +186,11 @@ these via ``CMAKE_ARGS`` when installing):
 ============================ ========= =========================================
 Option                       Default   Module
 ============================ ========= =========================================
+``PYSDL3_SHARED_SDL``        ``OFF``   Build/bundle SDL3 as shared libraries (``SDL3.dll`` / ``libSDL3.so``) instead of static linking
 ``PYSDL3_WITH_IMAGE``        ``ON``    ``sdl3.image`` (SDL3_image)
 ``PYSDL3_WITH_TTF``          ``ON``    ``sdl3.ttf`` (SDL3_ttf)
 ``PYSDL3_WITH_MIXER``        ``ON``    ``sdl3.mixer`` (SDL3_mixer)
-``PYSDL3_WITH_NET``          ``ON``    ``sdl3.net`` (SDL3_net)
+``PYSDL3_WITH_NET``          ``ON``    ``sdl3.net`` (SDL3_net; ``OFF`` on Emscripten)
 ``PYSDL3_WITH_SHADERCROSS``  ``OFF``   ``sdl3.shadercross`` (SDL_shadercross)
 ============================ ========= =========================================
 
