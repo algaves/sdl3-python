@@ -7,15 +7,24 @@
 ![Docs](https://img.shields.io/badge/docs-sphinx-blue?style=flat-square)
 ![License](https://img.shields.io/badge/license-Zlib-green?style=flat-square)
 
-Modern, lightweight **Python 3.8–3.15** bindings for **SDL 3.4** — with free-threading support, `asyncio` file I/O, and static SDL3 bundling (`import sdl3`).
+Python 3.8–3.15 bindings for **SDL 3.4**, built as a lightweight native package (`import sdl3`) with free-threading support and `asyncio` file I/O.
 
-## Install
+## Features
+
+- **Core SDL3:** windows, events, 2D rendering, surfaces, textures, audio, keyboard (`K_*`), joystick/gamepad, and `IOStream`.
+- **Async I/O:** `sdl3.asyncio` backed by `SDL_AsyncIO` (`pump()` and automatic modes).
+- **Satellite modules:** `sdl3.image`, `sdl3.ttf`, `sdl3.mixer`, `sdl3.net`, `sdl3.gpu`, and opt-in `sdl3.shadercross`.
+- **Modern Python:** type stubs (`mypy --strict`), `os.PathLike` support, optional context managers, and CPython 3.13t–3.15t free-threading.
+
+## Installation
 
 ```sh
 pip install sdl3-python
 ```
 
-Precompiled wheels are published for Windows (`x86`, `AMD64`, `ARM64`) and Linux `aarch64`. On Linux `x86_64`/musl and macOS, `pip` builds cleanly from source via CMake and `scikit-build-core`.
+Precompiled wheels are published for **Windows** (`x86` 3.8–3.15, `AMD64` 3.8–3.15, `ARM64` 3.11–3.15) and **Linux `aarch64`** (3.10–3.15). On Linux `x86_64`/musl and macOS, `pip` builds from source via CMake and `scikit-build-core`.
+
+See the [installation guide](https://algaves.github.io/sdl3-python/install.html) for system dependencies and source builds.
 
 ## Quickstart
 
@@ -43,7 +52,11 @@ window.close()
 sdl3.quit()
 ```
 
-Runnable demos live in [`examples/`](https://github.com/algaves/sdl3-python/tree/main/examples) and full guides are available in the [documentation](https://algaves.github.io/sdl3-python/).
+## Documentation & Examples
+
+- **Documentation:** https://algaves.github.io/sdl3-python/
+- **Examples:** [`examples/`](https://github.com/algaves/sdl3-python/tree/main/examples) (runnable scripts for every module, plus Pong)
+- **Issues & Roadmap:** [GitHub Issues](https://github.com/algaves/sdl3-python/issues) · [Roadmap](https://algaves.github.io/sdl3-python/roadmap.html)
 
 ## Development
 
@@ -57,7 +70,7 @@ make -C docs livehtml    # http://127.0.0.1:8000
 
 ## License
 
-[Zlib](https://github.com/algaves/sdl3-python/blob/main/LICENSE.md)
+Licensed under the [Zlib License](https://github.com/algaves/sdl3-python/blob/main/LICENSE.md).
 
 ---
 
