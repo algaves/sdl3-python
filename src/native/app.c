@@ -148,7 +148,7 @@ free_c_argv(char **c_argv, int argc)
     for (int i = 0; i < argc; i++) {
         free(c_argv[i]);
     }
-    free(c_argv);
+    free((void *)c_argv);
 }
 
 static PyObject *

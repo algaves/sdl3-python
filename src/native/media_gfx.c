@@ -253,13 +253,13 @@ camera_get_position(PyObject *self_obj, void *Py_UNUSED(closure))
         return NULL;
     }
     const char *errmsg = NULL;
-    int pos = (int)SDL_CAMERA_POSITION_UNKNOWN;
+    int pos = SDL_CAMERA_POSITION_UNKNOWN;
     PYSDL3_LOCK(st);
     SDL_Camera *cam = camera_state(self_obj, st, &errmsg);
     if (cam) {
         SDL_CameraID id = SDL_GetCameraID(cam);
         if (id != 0) {
-            pos = (int)SDL_GetCameraPosition(id);
+            pos = SDL_GetCameraPosition(id);
         }
     }
     PYSDL3_UNLOCK(st);
@@ -295,14 +295,14 @@ camera_repr(PyObject *self_obj)
     const char *errmsg = NULL;
     SDL_CameraID id = 0;
     const char *name = NULL;
-    int pos = (int)SDL_CAMERA_POSITION_UNKNOWN;
+    int pos = SDL_CAMERA_POSITION_UNKNOWN;
     PYSDL3_LOCK(st);
     SDL_Camera *cam = camera_state(self_obj, st, &errmsg);
     if (cam) {
         id = SDL_GetCameraID(cam);
         if (id != 0) {
             name = SDL_GetCameraName(id);
-            pos = (int)SDL_GetCameraPosition(id);
+            pos = SDL_GetCameraPosition(id);
         }
     }
     PYSDL3_UNLOCK(st);
@@ -440,12 +440,14 @@ media_vk_get_proc_addr(PyObject *self, PyObject *args, PyObject *kwds)
     if (!loader) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
     } else {
+        /* NOLINTNEXTLINE(performance-no-int-to-ptr) */
         proc = loader((VkInstance)(uintptr_t)instance_addr, name);
     }
     PYSDL3_UNLOCK(st);
     if (!loader) {
         return pysdl3_raise(st, errbuf);
     }
+    /* NOLINTNEXTLINE(performance-no-int-to-ptr) */
     return PyLong_FromVoidPtr((void *)(uintptr_t)proc);
 }
 
@@ -556,6 +558,7 @@ media_gl_get_proc_address(PyObject *self, PyObject *args, PyObject *kwds)
     PYSDL3_LOCK(st);
     proc = SDL_GL_GetProcAddress(name);
     PYSDL3_UNLOCK(st);
+    /* NOLINTNEXTLINE(performance-no-int-to-ptr) */
     return PyLong_FromVoidPtr((void *)(uintptr_t)proc);
 }
 

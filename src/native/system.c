@@ -251,7 +251,7 @@ sys_locales(PyObject *self, PyObject *Py_UNUSED(ignored))
     PyObject *list = PyList_New(0);
     if (!list) {
         if (locs) {
-            SDL_free(locs);
+            SDL_free((void *)locs);
         }
         return NULL;
     }
@@ -269,7 +269,7 @@ sys_locales(PyObject *self, PyObject *Py_UNUSED(ignored))
             Py_XDECREF(lang);
             Py_XDECREF(country);
             Py_DECREF(list);
-            SDL_free(locs);
+            SDL_free((void *)locs);
             return NULL;
         }
         PyObject *item = PyTuple_Pack(2, lang, country);
@@ -278,12 +278,12 @@ sys_locales(PyObject *self, PyObject *Py_UNUSED(ignored))
         if (!item || PyList_Append(list, item) < 0) {
             Py_XDECREF(item);
             Py_DECREF(list);
-            SDL_free(locs);
+            SDL_free((void *)locs);
             return NULL;
         }
         Py_DECREF(item);
     }
-    SDL_free(locs);
+    SDL_free((void *)locs);
     return list;
 }
 
