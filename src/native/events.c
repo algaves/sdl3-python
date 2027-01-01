@@ -58,6 +58,12 @@ is_gdevice_event(Uint32 t)
     return t == SDL_EVENT_GAMEPAD_ADDED || t == SDL_EVENT_GAMEPAD_REMOVED;
 }
 
+static int
+is_sensor_event(Uint32 t)
+{
+    return t == SDL_EVENT_SENSOR_UPDATE;
+}
+
 static long long
 event_window_id(const SDL_Event *ev)
 {
@@ -143,6 +149,8 @@ event_which(const SDL_Event *ev)
         return ev->jdevice.which;
     if (is_gdevice_event(t))
         return ev->gdevice.which;
+    if (is_sensor_event(t))
+        return ev->sensor.which;
     return 0;
 }
 
@@ -198,6 +206,28 @@ event_get_timestamp(PyObject *self, void *Py_UNUSED(closure))
     return PyLong_FromUnsignedLongLong((unsigned long long)ev->common.timestamp);
 }
 
+static PyObject *
+event_get_data(PyObject *self, void *Py_UNUSED(closure))
+{
+    const SDL_Event *ev = &((SdlEventObject *)self)->event;
+    if (!is_sensor_event(ev->type)) {
+        return PyTuple_New(0);
+    }
+    PyObject *tuple = PyTuple_New(6);
+    if (!tuple) {
+        return NULL;
+    }
+    for (Py_ssize_t i = 0; i < 6; i++) {
+        PyObject *item = PyFloat_FromDouble((double)ev->sensor.data[i]);
+        if (!item) {
+            Py_DECREF(tuple);
+            return NULL;
+        }
+        PyTuple_SET_ITEM(tuple, i, item);
+    }
+    return tuple;
+}
+
 static PyGetSetDef event_getset[] = {
     {"type", event_get_type, NULL, "SDL event type.", NULL},
     {"timestamp", event_get_timestamp, NULL, "Event timestamp in nanoseconds.", NULL},
@@ -214,6 +244,7 @@ static PyGetSetDef event_getset[] = {
     {"value", event_get_value, NULL, "Joystick axis value, or 0.", NULL},
     {"state", event_get_state, NULL, "Mouse button state or joystick button press state, or 0.",
      NULL},
+    {"data", event_get_data, NULL, "Sensor event float values (6-tuple), or empty tuple.", NULL},
     {NULL, NULL, NULL, NULL, NULL}};
 
 static PyObject *
@@ -233,6 +264,12 @@ event_from_sdl(ModuleState *st, const SDL_Event *ev)
     }
     obj->event = *ev;
     return (PyObject *)obj;
+}
+
+PyObject *
+pysdl3_event_from_sdl(ModuleState *st, const SDL_Event *ev)
+{
+    return event_from_sdl(st, ev);
 }
 
 static PyObject *
@@ -402,7 +439,8 @@ sdl_events_module(PyObject *m)
         PyModule_AddIntConstant(m, "EVENT_JOYSTICK_ADDED", SDL_EVENT_JOYSTICK_ADDED) < 0 ||
         PyModule_AddIntConstant(m, "EVENT_JOYSTICK_REMOVED", SDL_EVENT_JOYSTICK_REMOVED) < 0 ||
         PyModule_AddIntConstant(m, "EVENT_GAMEPAD_ADDED", SDL_EVENT_GAMEPAD_ADDED) < 0 ||
-        PyModule_AddIntConstant(m, "EVENT_GAMEPAD_REMOVED", SDL_EVENT_GAMEPAD_REMOVED) < 0) {
+        PyModule_AddIntConstant(m, "EVENT_GAMEPAD_REMOVED", SDL_EVENT_GAMEPAD_REMOVED) < 0 ||
+        PyModule_AddIntConstant(m, "EVENT_SENSOR_UPDATE", SDL_EVENT_SENSOR_UPDATE) < 0) {
         return -1;
     }
     return 0;
