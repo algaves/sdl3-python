@@ -28,9 +28,8 @@ renderer_state(RendererObject *self, ModuleState *st, const char **errmsg, PyObj
         *errmsg = "Renderer is destroyed";
         return NULL;
     }
-    /* SDL_DestroyWindow also destroys its renderer, so clear ours first. */
+    /* SDL_DestroyWindow already destroys its renderer; do not call SDL_DestroyRenderer here. */
     if (!((WindowObject *)self->window)->win) {
-        SDL_DestroyRenderer(self->ren);
         self->ren = NULL;
         self->gen = 0;
         if (self->window) {
@@ -709,6 +708,43 @@ static PyGetSetDef Renderer_getset[] = {{"draw_color", Renderer_get_draw_color,
                                          NULL},
                                         {NULL, NULL, NULL, NULL, NULL}};
 
+static PyObject *
+Renderer_repr(PyObject *self_obj)
+{
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    char name[128] = "";
+    bool open = false;
+    const char *errmsg = NULL;
+    PyObject *to_unref = NULL;
+    PYSDL3_LOCK(st);
+    SDL_Renderer *ren = renderer_state((RendererObject *)self_obj, st, &errmsg, &to_unref);
+    if (ren) {
+        const char *raw = SDL_GetRendererName(ren);
+        if (raw) {
+            SDL_strlcpy(name, raw, sizeof name);
+        }
+        open = true;
+    }
+    PYSDL3_UNLOCK(st);
+    Py_XDECREF(to_unref);
+    if (!open) {
+        return PyUnicode_FromString("<Renderer closed>");
+    }
+    if (!name[0]) {
+        return PyUnicode_FromString("<Renderer>");
+    }
+    PyObject *name_obj = PyUnicode_FromString(name);
+    if (!name_obj) {
+        return NULL;
+    }
+    PyObject *result = PyUnicode_FromFormat("<Renderer name=%R>", name_obj);
+    Py_DECREF(name_obj);
+    return result;
+}
+
 static PyType_Slot Renderer_slots[] = {
     {Py_tp_doc,
      (void *)"Renderer(window: Window, name: str | None = None)\n\n"
@@ -717,6 +753,7 @@ static PyType_Slot Renderer_slots[] = {
     {Py_tp_new, Renderer_new},
     {Py_tp_init, Renderer_init},
     {Py_tp_dealloc, Renderer_dealloc},
+    {Py_tp_repr, Renderer_repr},
     {Py_tp_methods, Renderer_methods},
     {Py_tp_getset, Renderer_getset},
     {0, NULL},

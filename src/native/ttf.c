@@ -70,11 +70,13 @@ Font_init(PyObject *self_obj, PyObject *args, PyObject *kwds)
         return -1;
     }
     static char *kwlist[] = {"path", "size", NULL};
-    const char *path;
+    PyObject *path_bytes = NULL;
     float size = 24.0f;
-    if (!PyArg_ParseTupleAndKeywords(args, kwds, "s|f:Font", kwlist, &path, &size)) {
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "O&|f:Font", kwlist, PyUnicode_FSConverter,
+                                     &path_bytes, &size)) {
         return -1;
     }
+    const char *path = PyBytes_AS_STRING(path_bytes);
     FontObject *self = (FontObject *)self_obj;
     int result = 0;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
@@ -93,6 +95,7 @@ Font_init(PyObject *self_obj, PyObject *args, PyObject *kwds)
         }
     }
     PYSDL3_UNLOCK(st);
+    Py_DECREF(path_bytes);
     if (result < 0) {
         PyErr_SetString(st->SdlError, errbuf);
     }
@@ -402,13 +405,37 @@ static PyGetSetDef Font_getset[] = {{"size", Font_get_size, Font_set_size, Font_
                                     {"style", Font_get_style, Font_set_style, Font_style_doc, NULL},
                                     {NULL, NULL, NULL, NULL, NULL}};
 
+static PyObject *
+Font_repr(PyObject *self_obj)
+{
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    float size = 0.0f;
+    const char *errmsg = NULL;
+    PYSDL3_LOCK(st);
+    TTF_Font *font = font_ptr(st, self_obj, &errmsg);
+    if (font) {
+        size = TTF_GetFontSize(font);
+    }
+    PYSDL3_UNLOCK(st);
+    if (errmsg) {
+        return PyUnicode_FromString("<Font closed>");
+    }
+    char buf[64];
+    snprintf(buf, sizeof buf, "<Font size=%.1f>", (double)size);
+    return PyUnicode_FromString(buf);
+}
+
 static PyType_Slot Font_slots[] = {
     {Py_tp_doc,
-     (void *)"Font(path: str, size: float = 24.0)\n\nAn SDL3_ttf font. Supports the context "
-             "manager protocol."},
+     (void *)"Font(path: str | os.PathLike[str], size: float = 24.0)\n\n"
+             "An SDL3_ttf font. Supports the context manager protocol."},
     {Py_tp_new, Font_new},
     {Py_tp_init, Font_init},
     {Py_tp_dealloc, Font_dealloc},
+    {Py_tp_repr, Font_repr},
     {Py_tp_methods, Font_methods},
     {Py_tp_getset, Font_getset},
     {0, NULL},
@@ -418,14 +445,16 @@ static PyType_Spec Font_spec = {
     "sdl3.ttf.Font", sizeof(FontObject), 0, Py_TPFLAGS_DEFAULT, Font_slots,
 };
 
-static void
+static int
 add_const(PyObject *m, const char *name, long value)
 {
     PyObject *v = PyLong_FromLong(value);
-    if (v) {
-        (void)PyModule_AddObjectRef(m, name, v);
-        Py_DECREF(v);
+    if (!v) {
+        return -1;
     }
+    int rc = PyModule_AddObjectRef(m, name, v);
+    Py_DECREF(v);
+    return rc;
 }
 
 #endif /* PYSDL3_HAS_TTF */
@@ -445,11 +474,13 @@ sdl_ttf_module(PyObject *m)
     if (PyModule_AddObjectRef(m, "Font", st->t_font) < 0) {
         return -1;
     }
-    add_const(m, "TTF_STYLE_NORMAL", TTF_STYLE_NORMAL);
-    add_const(m, "TTF_STYLE_BOLD", TTF_STYLE_BOLD);
-    add_const(m, "TTF_STYLE_ITALIC", TTF_STYLE_ITALIC);
-    add_const(m, "TTF_STYLE_UNDERLINE", TTF_STYLE_UNDERLINE);
-    add_const(m, "TTF_STYLE_STRIKETHROUGH", TTF_STYLE_STRIKETHROUGH);
+    if (add_const(m, "TTF_STYLE_NORMAL", TTF_STYLE_NORMAL) < 0 ||
+        add_const(m, "TTF_STYLE_BOLD", TTF_STYLE_BOLD) < 0 ||
+        add_const(m, "TTF_STYLE_ITALIC", TTF_STYLE_ITALIC) < 0 ||
+        add_const(m, "TTF_STYLE_UNDERLINE", TTF_STYLE_UNDERLINE) < 0 ||
+        add_const(m, "TTF_STYLE_STRIKETHROUGH", TTF_STYLE_STRIKETHROUGH) < 0) {
+        return -1;
+    }
     return PyModule_AddObjectRef(m, "_ttf_available", Py_True);
 #else
     (void)m;

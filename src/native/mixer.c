@@ -172,8 +172,9 @@ Mixer_dealloc(PyObject *self_obj)
     Py_TYPE(self_obj)->tp_free(self_obj);
 }
 
-PyDoc_STRVAR(Mixer_load_doc, "load(path: str, predecode: bool = False) -> Audio\n\n"
-                             "Load an audio file (WAVE) into a reusable Audio object.");
+PyDoc_STRVAR(Mixer_load_doc,
+             "load(path: str | os.PathLike[str], predecode: bool = False) -> Audio\n\n"
+             "Load an audio file (WAVE) into a reusable Audio object.");
 
 static PyObject *
 Mixer_load(PyObject *self_obj, PyObject *args, PyObject *kwds)
@@ -183,14 +184,17 @@ Mixer_load(PyObject *self_obj, PyObject *args, PyObject *kwds)
         return NULL;
     }
     static char *kwlist[] = {"path", "predecode", NULL};
-    const char *path;
+    PyObject *path_bytes = NULL;
     int predecode = 0;
-    if (!PyArg_ParseTupleAndKeywords(args, kwds, "s|p:load", kwlist, &path, &predecode)) {
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "O&|p:load", kwlist, PyUnicode_FSConverter,
+                                     &path_bytes, &predecode)) {
         return NULL;
     }
+    const char *path = PyBytes_AS_STRING(path_bytes);
     MixAudioObject *wrapped = (MixAudioObject *)((PyTypeObject *)st->t_mix_audio)
                                   ->tp_alloc((PyTypeObject *)st->t_mix_audio, 0);
     if (!wrapped) {
+        Py_DECREF(path_bytes);
         return NULL;
     }
     bool ok = false;
@@ -210,6 +214,7 @@ Mixer_load(PyObject *self_obj, PyObject *args, PyObject *kwds)
         }
     }
     PYSDL3_UNLOCK(st);
+    Py_DECREF(path_bytes);
     if (errmsg) {
         Py_DECREF(wrapped);
         PyErr_SetString(PyExc_ValueError, errmsg);
@@ -444,6 +449,32 @@ static PyMethodDef Mixer_methods[] = {
 static PyGetSetDef Mixer_getset[] = {{"format", Mixer_get_format, NULL, Mixer_format_doc, NULL},
                                      {NULL, NULL, NULL, NULL, NULL}};
 
+static PyObject *
+Mixer_repr(PyObject *self_obj)
+{
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    SDL_AudioSpec spec;
+    SDL_zero(spec);
+    bool has_spec = false;
+    const char *errmsg = NULL;
+    PYSDL3_LOCK(st);
+    MIX_Mixer *mixer = mixer_ptr(st, self_obj, &errmsg);
+    if (mixer) {
+        has_spec = MIX_GetMixerFormat(mixer, &spec);
+    }
+    PYSDL3_UNLOCK(st);
+    if (errmsg) {
+        return PyUnicode_FromString("<Mixer closed>");
+    }
+    if (!has_spec) {
+        return PyUnicode_FromString("<Mixer open>");
+    }
+    return PyUnicode_FromFormat("<Mixer freq=%d channels=%d>", spec.freq, spec.channels);
+}
+
 static PyType_Slot Mixer_slots[] = {
     {Py_tp_doc,
      (void *)"Mixer(freq=0, format=0, channels=0)\n\nAn SDL3_mixer mixer on the default playback "
@@ -452,6 +483,7 @@ static PyType_Slot Mixer_slots[] = {
     {Py_tp_new, Mixer_new},
     {Py_tp_init, Mixer_init},
     {Py_tp_dealloc, Mixer_dealloc},
+    {Py_tp_repr, Mixer_repr},
     {Py_tp_methods, Mixer_methods},
     {Py_tp_getset, Mixer_getset},
     {0, NULL},
@@ -608,10 +640,32 @@ static PyGetSetDef MixAudio_getset[] = {
     {"format", Audio_get_format, NULL, Audio_format_doc, NULL},
     {NULL, NULL, NULL, NULL, NULL}};
 
+static PyObject *
+MixAudio_repr(PyObject *self_obj)
+{
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    Sint64 duration = 0;
+    const char *errmsg = NULL;
+    PYSDL3_LOCK(st);
+    MIX_Audio *audio = mix_audio_ptr(st, self_obj, &errmsg);
+    if (audio) {
+        duration = MIX_GetAudioDuration(audio);
+    }
+    PYSDL3_UNLOCK(st);
+    if (errmsg) {
+        return PyUnicode_FromString("<Audio closed>");
+    }
+    return PyUnicode_FromFormat("<Audio duration=%lld>", (long long)duration);
+}
+
 static PyType_Slot MixAudio_slots[] = {
     {Py_tp_doc, (void *)"Audio loaded by a Mixer. Supports the context manager protocol."},
     {Py_tp_new, MixAudio_new},
     {Py_tp_dealloc, MixAudio_dealloc},
+    {Py_tp_repr, MixAudio_repr},
     {Py_tp_methods, MixAudio_methods},
     {Py_tp_getset, MixAudio_getset},
     {0, NULL},
@@ -1006,11 +1060,36 @@ static PyGetSetDef MixTrack_getset[] = {
     {"paused", Track_get_paused, NULL, Track_paused_doc, NULL},
     {NULL, NULL, NULL, NULL, NULL}};
 
+static PyObject *
+MixTrack_repr(PyObject *self_obj)
+{
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    bool playing = false;
+    bool paused = false;
+    const char *errmsg = NULL;
+    PYSDL3_LOCK(st);
+    MIX_Track *track = mix_track_ptr(st, self_obj, &errmsg);
+    if (track) {
+        playing = MIX_TrackPlaying(track);
+        paused = MIX_TrackPaused(track);
+    }
+    PYSDL3_UNLOCK(st);
+    if (errmsg) {
+        return PyUnicode_FromString("<Track closed>");
+    }
+    return PyUnicode_FromFormat("<Track playing=%s paused=%s>", playing ? "True" : "False",
+                                paused ? "True" : "False");
+}
+
 static PyType_Slot MixTrack_slots[] = {
     {Py_tp_doc,
      (void *)"A playback track owned by a Mixer. Supports the context manager protocol."},
     {Py_tp_new, MixTrack_new},
     {Py_tp_dealloc, MixTrack_dealloc},
+    {Py_tp_repr, MixTrack_repr},
     {Py_tp_methods, MixTrack_methods},
     {Py_tp_getset, MixTrack_getset},
     {0, NULL},

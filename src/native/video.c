@@ -516,6 +516,40 @@ static PyGetSetDef Window_getset[] = {
     {"flags", Window_get_flags, NULL, Window_flags_doc, NULL},
     {NULL, NULL, NULL, NULL, NULL}};
 
+static PyObject *
+Window_repr(PyObject *self_obj)
+{
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    char title[256];
+    int w = 0, h = 0;
+    bool open = false;
+    PYSDL3_LOCK(st);
+    WindowObject *self = (WindowObject *)self_obj;
+    if (self->gen != st->generation) {
+        self->win = NULL;
+    }
+    if (self->win) {
+        const char *raw = SDL_GetWindowTitle(self->win);
+        snprintf(title, sizeof title, "%s", raw ? raw : "");
+        SDL_GetWindowSize(self->win, &w, &h);
+        open = true;
+    }
+    PYSDL3_UNLOCK(st);
+    if (!open) {
+        return PyUnicode_FromString("<Window closed>");
+    }
+    PyObject *title_obj = PyUnicode_FromString(title);
+    if (!title_obj) {
+        return NULL;
+    }
+    PyObject *result = PyUnicode_FromFormat("<Window title=%R size=(%d, %d)>", title_obj, w, h);
+    Py_DECREF(title_obj);
+    return result;
+}
+
 static PyType_Slot Window_slots[] = {
     {Py_tp_doc, (void *)"Window(title: str, width: int, height: int, flags: int = 0)\n\n"
                         "An SDL3 window. Supports the context manager protocol, which destroys the "
@@ -523,6 +557,7 @@ static PyType_Slot Window_slots[] = {
     {Py_tp_new, Window_new},
     {Py_tp_init, Window_init},
     {Py_tp_dealloc, Window_dealloc},
+    {Py_tp_repr, Window_repr},
     {Py_tp_methods, Window_methods},
     {Py_tp_getset, Window_getset},
     {0, NULL},

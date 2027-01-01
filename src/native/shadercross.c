@@ -101,7 +101,7 @@ sc_compile_spirv(PyObject *module, PyObject *args, PyObject *kwds)
     const char *entrypoint = "main";
     int stage = 0;
     const char *include_dir = NULL;
-    if (!PyArg_ParseTupleAndKeywords(args, kwds, "s|si|z:compile_spirv_from_hlsl", kwlist, &source,
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "s|siz:compile_spirv_from_hlsl", kwlist, &source,
                                      &entrypoint, &stage, &include_dir)) {
         return NULL;
     }
@@ -395,11 +395,13 @@ sc_reflect_graphics(PyObject *module, PyObject *args, PyObject *kwds)
         Py_XDECREF(out_list);
         return NULL;
     }
-    PyObject *result = Py_BuildValue("{sIsIsIsIsNsN}", "num_samplers", (unsigned int)num_samplers,
+    PyObject *result = Py_BuildValue("{sIsIsIsIsOsO}", "num_samplers", (unsigned int)num_samplers,
                                      "num_storage_textures", (unsigned int)num_storage_textures,
                                      "num_storage_buffers", (unsigned int)num_storage_buffers,
                                      "num_uniform_buffers", (unsigned int)num_uniform_buffers,
                                      "inputs", in_list, "outputs", out_list);
+    Py_DECREF(in_list);
+    Py_DECREF(out_list);
     return result;
 }
 

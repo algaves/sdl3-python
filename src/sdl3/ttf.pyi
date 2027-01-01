@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from collections.abc import Sequence
 from typing import Any
 
@@ -12,7 +13,7 @@ TTF_STYLE_UNDERLINE: int
 TTF_STYLE_STRIKETHROUGH: int
 
 class Font:
-    def __init__(self, path: str, size: float = 24.0) -> None: ...
+    def __init__(self, path: str | os.PathLike[str], size: float = 24.0) -> None: ...
     @property
     def size(self) -> float: ...
     @size.setter

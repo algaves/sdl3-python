@@ -12,12 +12,13 @@ try:
         Device,
         Shader,
         get_driver,
+        get_drivers,
         get_num_drivers,
         supports_shader_formats,
     )
 except ImportError as exc:  # pragma: no cover - depends on build configuration
     raise ImportError(
-        "sdl3.gpu is not available: this build of sdl3-python was configured without GPU support"
+        "sdl3.gpu is not available: failed to load SDL_gpu bindings from the native sdl3 extension"
     ) from exc
 
 __all__ = [
@@ -31,6 +32,7 @@ __all__ = [
     "Device",
     "Shader",
     "get_driver",
+    "get_drivers",
     "get_num_drivers",
     "supports_shader_formats",
 ]

@@ -3,7 +3,8 @@
 
 #if PYSDL3_HAS_IMAGE
 
-PyDoc_STRVAR(image_load_doc, "load(path: str) -> Surface\n\nLoad an image file into a Surface.");
+PyDoc_STRVAR(image_load_doc,
+             "load(path: str | os.PathLike[str]) -> Surface\n\nLoad an image file into a Surface.");
 
 static PyObject *
 image_load(PyObject *module, PyObject *args, PyObject *kwds)
@@ -13,12 +14,15 @@ image_load(PyObject *module, PyObject *args, PyObject *kwds)
         return NULL;
     }
     static char *kwlist[] = {"path", NULL};
-    const char *path;
-    if (!PyArg_ParseTupleAndKeywords(args, kwds, "s:load", kwlist, &path)) {
+    PyObject *path_bytes = NULL;
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "O&:load", kwlist, PyUnicode_FSConverter,
+                                     &path_bytes)) {
         return NULL;
     }
+    const char *path = PyBytes_AS_STRING(path_bytes);
     SurfaceObject *wrapped = pysdl3_surface_alloc(st);
     if (!wrapped) {
+        Py_DECREF(path_bytes);
         return NULL;
     }
     bool ok = false;
@@ -34,6 +38,7 @@ image_load(PyObject *module, PyObject *args, PyObject *kwds)
         ok = true;
     }
     PYSDL3_UNLOCK(st);
+    Py_DECREF(path_bytes);
     if (!ok) {
         Py_DECREF(wrapped);
         return pysdl3_raise(st, errbuf);
@@ -42,7 +47,7 @@ image_load(PyObject *module, PyObject *args, PyObject *kwds)
 }
 
 PyDoc_STRVAR(image_load_texture_doc,
-             "load_texture(renderer: Renderer, path: str) -> Texture\n\n"
+             "load_texture(renderer: Renderer, path: str | os.PathLike[str]) -> Texture\n\n"
              "Load an image file directly into a Texture for the given Renderer.");
 
 static PyObject *
@@ -54,12 +59,15 @@ image_load_texture(PyObject *module, PyObject *args, PyObject *kwds)
     }
     static char *kwlist[] = {"renderer", "path", NULL};
     PyObject *renderer_obj;
-    const char *path;
-    if (!PyArg_ParseTupleAndKeywords(args, kwds, "Os:load_texture", kwlist, &renderer_obj, &path)) {
+    PyObject *path_bytes = NULL;
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "OO&:load_texture", kwlist, &renderer_obj,
+                                     PyUnicode_FSConverter, &path_bytes)) {
         return NULL;
     }
+    const char *path = PyBytes_AS_STRING(path_bytes);
     TextureObject *wrapped = pysdl3_texture_alloc(st);
     if (!wrapped) {
+        Py_DECREF(path_bytes);
         return NULL;
     }
     bool ok = false;
@@ -82,6 +90,7 @@ image_load_texture(PyObject *module, PyObject *args, PyObject *kwds)
         }
     }
     PYSDL3_UNLOCK(st);
+    Py_DECREF(path_bytes);
     if (errmsg) {
         Py_DECREF(wrapped);
         PyErr_SetString(PyExc_ValueError, errmsg);
@@ -95,7 +104,8 @@ image_load_texture(PyObject *module, PyObject *args, PyObject *kwds)
 }
 
 PyDoc_STRVAR(image_save_png_doc,
-             "save_png(surface: Surface, path: str) -> None\n\nSave a Surface to a PNG file.");
+             "save_png(surface: Surface, path: str | os.PathLike[str]) -> None\n\n"
+             "Save a Surface to a PNG file.");
 
 static PyObject *
 image_save_png(PyObject *module, PyObject *args, PyObject *kwds)
@@ -106,10 +116,12 @@ image_save_png(PyObject *module, PyObject *args, PyObject *kwds)
     }
     static char *kwlist[] = {"surface", "path", NULL};
     PyObject *surface_obj;
-    const char *path;
-    if (!PyArg_ParseTupleAndKeywords(args, kwds, "Os:save_png", kwlist, &surface_obj, &path)) {
+    PyObject *path_bytes = NULL;
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "OO&:save_png", kwlist, &surface_obj,
+                                     PyUnicode_FSConverter, &path_bytes)) {
         return NULL;
     }
+    const char *path = PyBytes_AS_STRING(path_bytes);
     bool ok = true;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     const char *errmsg = NULL;
@@ -123,6 +135,7 @@ image_save_png(PyObject *module, PyObject *args, PyObject *kwds)
         }
     }
     PYSDL3_UNLOCK(st);
+    Py_DECREF(path_bytes);
     if (errmsg) {
         PyErr_SetString(PyExc_TypeError, errmsg);
         return NULL;
