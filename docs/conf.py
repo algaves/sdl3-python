@@ -14,11 +14,11 @@ os.environ.setdefault("SPHINX_AUTODOC_IGNORE_NATIVE_MODULE_TYPE_STUBS", "1")
 # empty-of-extensions namespace directory.
 sys.path.append(str(Path(__file__).resolve().parent.parent / "src"))
 
-project = "sdl3-python"
+project = "SDL3 for Python"
 release = "2026a3"
 version = "2026a3"
-copyright = "2026, sdl3-python contributors"
-author = "sdl3-python contributors"
+copyright = "2026, Algaves"
+author = "Algaves"
 
 extensions = [
     "sphinx.ext.autodoc",
@@ -34,7 +34,7 @@ html_theme_options = {
     "sticky_navigation": True,
     "prev_next_buttons_location": "both",
 }
-html_title = f"sdl3-python {release}"
+html_title = "SDL3 for Python"
 
 exclude_patterns = ["_build"]
 
