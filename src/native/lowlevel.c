@@ -143,6 +143,7 @@ ll_hid_init(PyObject *self, PyObject *Py_UNUSED(ignored))
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     int rc;
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     rc = SDL_hid_init();
     if (rc < 0) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
@@ -164,6 +165,7 @@ ll_hid_exit(PyObject *self, PyObject *Py_UNUSED(ignored))
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     int rc;
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     rc = SDL_hid_exit();
     if (rc < 0) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
@@ -341,6 +343,7 @@ hid_open_into(HidDeviceObject *self, ModuleState *st, unsigned short vendor_id,
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     SDL_hid_device *dev = NULL;
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     dev = SDL_hid_open(vendor_id, product_id, wserial);
     if (!dev) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
@@ -476,7 +479,8 @@ hid_read(PyObject *self_obj, PyObject *args, PyObject *kwds)
         return PyErr_NoMemory();
     }
     int n = 0;
-    Py_BEGIN_ALLOW_THREADS n = SDL_hid_read_timeout(dev, buf, (size_t)length, timeout_ms);
+    Py_BEGIN_ALLOW_THREADS SDL_ClearError();
+    n = SDL_hid_read_timeout(dev, buf, (size_t)length, timeout_ms);
     Py_END_ALLOW_THREADS if (n < 0)
     {
         char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
@@ -508,6 +512,7 @@ hid_write(PyObject *self_obj, PyObject *args, PyObject *kwds)
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     int n = 0;
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     dev = ((HidDeviceObject *)self_obj)->dev;
     if (dev) {
         n = SDL_hid_write(dev, (const unsigned char *)data, (size_t)len);
@@ -657,6 +662,7 @@ so_init_type(PyObject *self_obj, PyObject *args, PyObject *kwds)
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     SDL_SharedObject *handle = NULL;
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     handle = SDL_LoadObject(path);
     if (!handle) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
@@ -686,6 +692,7 @@ so_load_function(PyObject *self_obj, PyObject *args, PyObject *kwds)
     SDL_FunctionPointer fn = NULL;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     handle = ((SharedObject *)self_obj)->handle;
     if (handle) {
         fn = SDL_LoadFunction(handle, name);
@@ -842,6 +849,7 @@ mutex_init_type(PyObject *self_obj, PyObject *args, PyObject *kwds)
         return -1;
     }
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    SDL_ClearError();
     SDL_Mutex *mtx = SDL_CreateMutex();
     if (!mtx) {
         PYSDL3_LOCK(st);

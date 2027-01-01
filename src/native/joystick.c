@@ -60,6 +60,284 @@ gamepad_state(PyObject *self_obj, ModuleState *st, const char **errmsg)
     return self->pad;
 }
 
+/* Must be called with st->lock held. Joystick-level handle behind a Joystick or
+   a Gamepad; returns NULL with *errmsg set when the object is closed. */
+static SDL_Joystick *
+device_joystick(PyObject *self_obj, ModuleState *st, const char **errmsg)
+{
+    if (Py_TYPE(self_obj) == (PyTypeObject *)st->t_gamepad) {
+        SDL_Gamepad *pad = gamepad_state(self_obj, st, errmsg);
+        SDL_Joystick *joy = pad ? SDL_GetGamepadJoystick(pad) : NULL;
+        /* quit_subsystem() closes the SDL handle without bumping the generation. */
+        if (pad && !joy) {
+            *errmsg = "Gamepad is closed";
+        }
+        return joy;
+    }
+    return joystick_state(self_obj, st, errmsg);
+}
+
+/* Build sdl3.guid.GUID from 16 raw bytes. Call without the lock. */
+static PyObject *
+build_guid(const SDL_GUID *guid)
+{
+    PyObject *module = PyImport_ImportModule("sdl3.guid");
+    if (!module) {
+        return NULL;
+    }
+    PyObject *result = PyObject_CallMethod(module, "GUID", "y#", (const char *)guid->data,
+                                           (Py_ssize_t)sizeof guid->data);
+    Py_DECREF(module);
+    return result;
+}
+
+PyDoc_STRVAR(Device_guid_doc, "Stable device GUID as an :class:`sdl3.guid.GUID` (read-only).");
+
+static PyObject *
+Device_get_guid(PyObject *self_obj, void *Py_UNUSED(closure))
+{
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    SDL_GUID guid = {{0}};
+    const char *errmsg = NULL;
+    PYSDL3_LOCK(st);
+    SDL_Joystick *joy = device_joystick(self_obj, st, &errmsg);
+    if (joy) {
+        guid = SDL_GetJoystickGUID(joy);
+    }
+    PYSDL3_UNLOCK(st);
+    if (errmsg) {
+        PyErr_SetString(PyExc_ValueError, errmsg);
+        return NULL;
+    }
+    return build_guid(&guid);
+}
+
+PyDoc_STRVAR(Device_vendor_doc, "USB vendor ID, or 0 if unavailable (read-only).");
+PyDoc_STRVAR(Device_product_doc, "USB product ID, or 0 if unavailable (read-only).");
+
+/* closure is NULL for the vendor ID and non-NULL for the product ID. */
+static PyObject *
+Device_get_usb_id(PyObject *self_obj, void *closure)
+{
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    Uint16 value = 0;
+    const char *errmsg = NULL;
+    PYSDL3_LOCK(st);
+    SDL_Joystick *joy = device_joystick(self_obj, st, &errmsg);
+    if (joy) {
+        value = closure ? SDL_GetJoystickProduct(joy) : SDL_GetJoystickVendor(joy);
+    }
+    PYSDL3_UNLOCK(st);
+    if (errmsg) {
+        PyErr_SetString(PyExc_ValueError, errmsg);
+        return NULL;
+    }
+    return PyLong_FromLong(value);
+}
+
+PyDoc_STRVAR(Device_power_info_doc,
+             "Battery state as an :class:`sdl3.system.PowerInfo` (read-only).\n\n"
+             "``seconds_left`` is always -1 (SDL does not report it for devices) and\n"
+             "``percent`` is -1 when unknown.");
+
+static PyObject *
+Device_get_power_info(PyObject *self_obj, void *Py_UNUSED(closure))
+{
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    SDL_PowerState state = SDL_POWERSTATE_UNKNOWN;
+    int percent = -1;
+    const char *errmsg = NULL;
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    PYSDL3_LOCK(st);
+    SDL_ClearError();
+    SDL_Joystick *joy = device_joystick(self_obj, st, &errmsg);
+    if (joy) {
+        state = SDL_GetJoystickPowerInfo(joy, &percent);
+        if (state == SDL_POWERSTATE_ERROR) {
+            pysdl3_capture_error(errbuf, sizeof errbuf);
+        }
+    }
+    PYSDL3_UNLOCK(st);
+    if (errmsg) {
+        PyErr_SetString(PyExc_ValueError, errmsg);
+        return NULL;
+    }
+    if (state == SDL_POWERSTATE_ERROR) {
+        return pysdl3_raise(st, errbuf);
+    }
+    PyObject *module = PyImport_ImportModule("sdl3.system");
+    if (!module) {
+        return NULL;
+    }
+    PyObject *result = NULL;
+    PyObject *power_state = PyObject_CallMethod(module, "PowerState", "i", (int)state);
+    if (power_state) {
+        result = PyObject_CallMethod(module, "PowerInfo", "Oii", power_state, -1, percent);
+        Py_DECREF(power_state);
+    }
+    Py_DECREF(module);
+    return result;
+}
+
+PyDoc_STRVAR(Device_connection_state_doc,
+             "One of the ``JOYSTICK_CONNECTION_*`` constants (read-only).");
+
+static PyObject *
+Device_get_connection_state(PyObject *self_obj, void *Py_UNUSED(closure))
+{
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    SDL_JoystickConnectionState state = SDL_JOYSTICK_CONNECTION_UNKNOWN;
+    const char *errmsg = NULL;
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    PYSDL3_LOCK(st);
+    SDL_ClearError();
+    SDL_Joystick *joy = device_joystick(self_obj, st, &errmsg);
+    if (joy) {
+        state = SDL_GetJoystickConnectionState(joy);
+        if (state == SDL_JOYSTICK_CONNECTION_INVALID) {
+            pysdl3_capture_error(errbuf, sizeof errbuf);
+        }
+    }
+    PYSDL3_UNLOCK(st);
+    if (errmsg) {
+        PyErr_SetString(PyExc_ValueError, errmsg);
+        return NULL;
+    }
+    if (state == SDL_JOYSTICK_CONNECTION_INVALID) {
+        return pysdl3_raise(st, errbuf);
+    }
+    return PyLong_FromLong(state);
+}
+
+/* Shared by rumble() and rumble_triggers(). */
+static PyObject *
+device_rumble(PyObject *self_obj, long long first, long long second, long long duration_ms,
+              bool triggers)
+{
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    if (first < 0 || first > SDL_MAX_UINT16 || second < 0 || second > SDL_MAX_UINT16) {
+        PyErr_SetString(PyExc_ValueError, "rumble intensity must be in 0..65535");
+        return NULL;
+    }
+    if (duration_ms < 0 || duration_ms > (long long)SDL_MAX_UINT32) {
+        PyErr_SetString(PyExc_ValueError, "duration_ms must be in 0..4294967295");
+        return NULL;
+    }
+    bool ok = false;
+    const char *errmsg = NULL;
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    PYSDL3_LOCK(st);
+    SDL_ClearError();
+    SDL_Joystick *joy = device_joystick(self_obj, st, &errmsg);
+    if (joy) {
+        ok = triggers ? SDL_RumbleJoystickTriggers(joy, (Uint16)first, (Uint16)second,
+                                                   (Uint32)duration_ms)
+                      : SDL_RumbleJoystick(joy, (Uint16)first, (Uint16)second, (Uint32)duration_ms);
+        if (!ok) {
+            pysdl3_capture_error(errbuf, sizeof errbuf);
+        }
+    }
+    PYSDL3_UNLOCK(st);
+    if (errmsg) {
+        PyErr_SetString(PyExc_ValueError, errmsg);
+        return NULL;
+    }
+    return pysdl3_check_result(st, ok, errbuf);
+}
+
+PyDoc_STRVAR(Device_rumble_doc,
+             "rumble(low_frequency: int, high_frequency: int, duration_ms: int) -> None\n\n"
+             "Run the rumble motors (intensities 0..65535). A new call replaces the previous\n"
+             "effect; zero intensities stop it. Raises SdlError if rumble is unsupported.");
+
+static PyObject *
+Device_rumble(PyObject *self_obj, PyObject *args, PyObject *kwds)
+{
+    static char *kwlist[] = {"low_frequency", "high_frequency", "duration_ms", NULL};
+    long long low;
+    long long high;
+    long long duration_ms;
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "LLL:rumble", kwlist, &low, &high, &duration_ms)) {
+        return NULL;
+    }
+    return device_rumble(self_obj, low, high, duration_ms, false);
+}
+
+PyDoc_STRVAR(Device_rumble_triggers_doc,
+             "rumble_triggers(left: int, right: int, duration_ms: int) -> None\n\n"
+             "Run the trigger motors (intensities 0..65535). Raises SdlError if unsupported.");
+
+static PyObject *
+Device_rumble_triggers(PyObject *self_obj, PyObject *args, PyObject *kwds)
+{
+    static char *kwlist[] = {"left", "right", "duration_ms", NULL};
+    long long left;
+    long long right;
+    long long duration_ms;
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "LLL:rumble_triggers", kwlist, &left, &right,
+                                     &duration_ms)) {
+        return NULL;
+    }
+    return device_rumble(self_obj, left, right, duration_ms, true);
+}
+
+PyDoc_STRVAR(Device_set_led_doc,
+             "set_led(red: int, green: int, blue: int) -> None\n\n"
+             "Set the LED color (components 0..255). Raises SdlError if there is no LED.");
+
+static PyObject *
+Device_set_led(PyObject *self_obj, PyObject *args, PyObject *kwds)
+{
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    static char *kwlist[] = {"red", "green", "blue", NULL};
+    int red;
+    int green;
+    int blue;
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "iii:set_led", kwlist, &red, &green, &blue)) {
+        return NULL;
+    }
+    if (red < 0 || red > 255 || green < 0 || green > 255 || blue < 0 || blue > 255) {
+        PyErr_SetString(PyExc_ValueError, "LED components must be in 0..255");
+        return NULL;
+    }
+    bool ok = false;
+    const char *errmsg = NULL;
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    PYSDL3_LOCK(st);
+    SDL_ClearError();
+    SDL_Joystick *joy = device_joystick(self_obj, st, &errmsg);
+    if (joy) {
+        ok = SDL_SetJoystickLED(joy, (Uint8)red, (Uint8)green, (Uint8)blue);
+        if (!ok) {
+            pysdl3_capture_error(errbuf, sizeof errbuf);
+        }
+    }
+    PYSDL3_UNLOCK(st);
+    if (errmsg) {
+        PyErr_SetString(PyExc_ValueError, errmsg);
+        return NULL;
+    }
+    return pysdl3_check_result(st, ok, errbuf);
+}
+
 /* The returned array is 0-terminated and owned by the caller (SDL_free). */
 static PyObject *
 build_id_list(SDL_JoystickID *ids)
@@ -96,6 +374,7 @@ get_joysticks(PyObject *self, PyObject *Py_UNUSED(ignored))
     SDL_JoystickID *ids;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     ids = SDL_GetJoysticks(NULL);
     if (!ids) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
@@ -120,6 +399,7 @@ get_gamepads(PyObject *self, PyObject *Py_UNUSED(ignored))
     SDL_JoystickID *ids;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     ids = SDL_GetGamepads(NULL);
     if (!ids) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
@@ -214,6 +494,7 @@ DeviceSeq_length(PyObject *self_obj)
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     Py_ssize_t count = 0;
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     count = device_seq_count(self, st, &errmsg, &sdl_failed, errbuf, sizeof errbuf);
     PYSDL3_UNLOCK(st);
     if (errmsg || sdl_failed) {
@@ -238,6 +519,7 @@ DeviceSeq_item(PyObject *self_obj, Py_ssize_t index)
     int is_bool = 0;
     bool ok = true;
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     Py_ssize_t count = device_seq_count(self, st, &errmsg, &sdl_failed, errbuf, sizeof errbuf);
     if (count < 0) {
         ok = false;
@@ -324,6 +606,7 @@ Joystick_init(PyObject *self_obj, PyObject *args, PyObject *kwds)
     int result = 0;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     if (self->joy && self->gen == st->generation) {
         SDL_CloseJoystick(self->joy);
     }
@@ -337,7 +620,7 @@ Joystick_init(PyObject *self_obj, PyObject *args, PyObject *kwds)
     }
     PYSDL3_UNLOCK(st);
     if (result < 0) {
-        PyErr_SetString(st->SdlError, errbuf);
+        pysdl3_raise(st, errbuf);
     }
     return result;
 }
@@ -408,6 +691,7 @@ Joystick_get_num_axes(PyObject *self_obj, void *Py_UNUSED(closure))
     bool sdl_failed = false;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     SDL_Joystick *joy = joystick_state(self_obj, st, &errmsg);
     if (joy) {
         int n = SDL_GetNumJoystickAxes(joy);
@@ -443,6 +727,7 @@ Joystick_get_num_buttons(PyObject *self_obj, void *Py_UNUSED(closure))
     bool sdl_failed = false;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     SDL_Joystick *joy = joystick_state(self_obj, st, &errmsg);
     if (joy) {
         int n = SDL_GetNumJoystickButtons(joy);
@@ -484,6 +769,7 @@ Joystick_get_axis(PyObject *self_obj, PyObject *args, PyObject *kwds)
     bool sdl_failed = false;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     SDL_Joystick *joy = joystick_state(self_obj, st, &errmsg);
     if (joy) {
         int count = SDL_GetNumJoystickAxes(joy);
@@ -528,6 +814,7 @@ Joystick_get_button(PyObject *self_obj, PyObject *args, PyObject *kwds)
     bool sdl_failed = false;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     SDL_Joystick *joy = joystick_state(self_obj, st, &errmsg);
     if (joy) {
         int count = SDL_GetNumJoystickButtons(joy);
@@ -549,6 +836,120 @@ Joystick_get_button(PyObject *self_obj, PyObject *args, PyObject *kwds)
         return pysdl3_raise(st, errbuf);
     }
     return PyBool_FromLong(value);
+}
+
+PyDoc_STRVAR(Joystick_num_hats_doc, "Number of POV hats (read-only).");
+PyDoc_STRVAR(Joystick_num_balls_doc, "Number of trackballs (read-only).");
+
+/* closure is NULL for hats and non-NULL for balls. */
+static PyObject *
+Joystick_get_num_hats_or_balls(PyObject *self_obj, void *closure)
+{
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    int value = 0;
+    const char *errmsg = NULL;
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    PYSDL3_LOCK(st);
+    SDL_ClearError();
+    SDL_Joystick *joy = joystick_state(self_obj, st, &errmsg);
+    if (joy) {
+        value = closure ? SDL_GetNumJoystickBalls(joy) : SDL_GetNumJoystickHats(joy);
+        if (value < 0) {
+            pysdl3_capture_error(errbuf, sizeof errbuf);
+        }
+    }
+    PYSDL3_UNLOCK(st);
+    if (errmsg) {
+        PyErr_SetString(PyExc_ValueError, errmsg);
+        return NULL;
+    }
+    if (value < 0) {
+        return pysdl3_raise(st, errbuf);
+    }
+    return PyLong_FromLong(value);
+}
+
+PyDoc_STRVAR(Joystick_get_hat_doc,
+             "get_hat(hat: int) -> int\n\nReturn the position of a hat as a ``HAT_*`` value.");
+
+static PyObject *
+Joystick_get_hat(PyObject *self_obj, PyObject *args, PyObject *kwds)
+{
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    static char *kwlist[] = {"hat", NULL};
+    int hat;
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "i:get_hat", kwlist, &hat)) {
+        return NULL;
+    }
+    Uint8 value = SDL_HAT_CENTERED;
+    const char *errmsg = NULL;
+    PYSDL3_LOCK(st);
+    SDL_Joystick *joy = joystick_state(self_obj, st, &errmsg);
+    if (joy) {
+        /* SDL only checks the upper bound, so a negative index would read out of bounds. */
+        if (hat < 0 || hat >= SDL_GetNumJoystickHats(joy)) {
+            errmsg = "hat out of range";
+        } else {
+            value = SDL_GetJoystickHat(joy, hat);
+        }
+    }
+    PYSDL3_UNLOCK(st);
+    if (errmsg) {
+        PyErr_SetString(PyExc_ValueError, errmsg);
+        return NULL;
+    }
+    return PyLong_FromLong(value);
+}
+
+PyDoc_STRVAR(Joystick_get_ball_doc,
+             "get_ball(ball: int) -> tuple[int, int]\n\n"
+             "Return the (dx, dy) trackball motion since the previous call, and reset it.");
+
+static PyObject *
+Joystick_get_ball(PyObject *self_obj, PyObject *args, PyObject *kwds)
+{
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    static char *kwlist[] = {"ball", NULL};
+    int ball;
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "i:get_ball", kwlist, &ball)) {
+        return NULL;
+    }
+    int dx = 0;
+    int dy = 0;
+    bool ok = false;
+    const char *errmsg = NULL;
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    PYSDL3_LOCK(st);
+    SDL_ClearError();
+    SDL_Joystick *joy = joystick_state(self_obj, st, &errmsg);
+    if (joy) {
+        if (ball < 0 || ball >= SDL_GetNumJoystickBalls(joy)) {
+            errmsg = "ball out of range";
+        } else {
+            ok = SDL_GetJoystickBall(joy, ball, &dx, &dy);
+            if (!ok) {
+                pysdl3_capture_error(errbuf, sizeof errbuf);
+            }
+        }
+    }
+    PYSDL3_UNLOCK(st);
+    if (errmsg) {
+        PyErr_SetString(PyExc_ValueError, errmsg);
+        return NULL;
+    }
+    if (!ok) {
+        return pysdl3_raise(st, errbuf);
+    }
+    return Py_BuildValue("(ii)", dx, dy);
 }
 
 PyDoc_STRVAR(Joystick_close_doc, "close() -> None\n\nClose the joystick.");
@@ -642,6 +1043,16 @@ static PyMethodDef Joystick_methods[] = {
      Joystick_get_axis_doc},
     {"get_button", (PyCFunction)(void (*)(void))Joystick_get_button, METH_VARARGS | METH_KEYWORDS,
      Joystick_get_button_doc},
+    {"get_hat", (PyCFunction)(void (*)(void))Joystick_get_hat, METH_VARARGS | METH_KEYWORDS,
+     Joystick_get_hat_doc},
+    {"get_ball", (PyCFunction)(void (*)(void))Joystick_get_ball, METH_VARARGS | METH_KEYWORDS,
+     Joystick_get_ball_doc},
+    {"rumble", (PyCFunction)(void (*)(void))Device_rumble, METH_VARARGS | METH_KEYWORDS,
+     Device_rumble_doc},
+    {"rumble_triggers", (PyCFunction)(void (*)(void))Device_rumble_triggers,
+     METH_VARARGS | METH_KEYWORDS, Device_rumble_triggers_doc},
+    {"set_led", (PyCFunction)(void (*)(void))Device_set_led, METH_VARARGS | METH_KEYWORDS,
+     Device_set_led_doc},
     {"close", Joystick_close, METH_NOARGS, Joystick_close_doc},
     {"__enter__", Joystick_enter, METH_NOARGS, Joystick_enter_doc},
     {"__exit__", Joystick_exit, METH_VARARGS, Joystick_exit_doc},
@@ -651,6 +1062,13 @@ static PyGetSetDef Joystick_getset[] = {
     {"name", Joystick_get_name, NULL, Joystick_name_doc, NULL},
     {"num_axes", Joystick_get_num_axes, NULL, Joystick_num_axes_doc, NULL},
     {"num_buttons", Joystick_get_num_buttons, NULL, Joystick_num_buttons_doc, NULL},
+    {"num_hats", Joystick_get_num_hats_or_balls, NULL, Joystick_num_hats_doc, NULL},
+    {"num_balls", Joystick_get_num_hats_or_balls, NULL, Joystick_num_balls_doc, (void *)1},
+    {"guid", Device_get_guid, NULL, Device_guid_doc, NULL},
+    {"vendor", Device_get_usb_id, NULL, Device_vendor_doc, NULL},
+    {"product", Device_get_usb_id, NULL, Device_product_doc, (void *)1},
+    {"power_info", Device_get_power_info, NULL, Device_power_info_doc, NULL},
+    {"connection_state", Device_get_connection_state, NULL, Device_connection_state_doc, NULL},
     {"axes", Joystick_get_axes, NULL, Joystick_axes_doc, NULL},
     {"buttons", Joystick_get_buttons, NULL, Joystick_buttons_doc, NULL},
     {NULL, NULL, NULL, NULL, NULL}};
@@ -693,6 +1111,7 @@ Gamepad_init(PyObject *self_obj, PyObject *args, PyObject *kwds)
     int result = 0;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     if (self->pad && self->gen == st->generation) {
         SDL_CloseGamepad(self->pad);
     }
@@ -706,7 +1125,7 @@ Gamepad_init(PyObject *self_obj, PyObject *args, PyObject *kwds)
     }
     PYSDL3_UNLOCK(st);
     if (result < 0) {
-        PyErr_SetString(st->SdlError, errbuf);
+        pysdl3_raise(st, errbuf);
     }
     return result;
 }
@@ -826,6 +1245,40 @@ Gamepad_get_button(PyObject *self_obj, PyObject *args, PyObject *kwds)
     return PyBool_FromLong(value);
 }
 
+PyDoc_STRVAR(Gamepad_mapping_doc, "Mapping string in use by this gamepad (read-only).");
+
+static PyObject *
+Gamepad_get_mapping(PyObject *self_obj, void *Py_UNUSED(closure))
+{
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    char *mapping = NULL;
+    const char *errmsg = NULL;
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    PYSDL3_LOCK(st);
+    SDL_ClearError();
+    SDL_Gamepad *pad = gamepad_state(self_obj, st, &errmsg);
+    if (pad) {
+        mapping = SDL_GetGamepadMapping(pad);
+        if (!mapping) {
+            pysdl3_capture_error(errbuf, sizeof errbuf);
+        }
+    }
+    PYSDL3_UNLOCK(st);
+    if (errmsg) {
+        PyErr_SetString(PyExc_ValueError, errmsg);
+        return NULL;
+    }
+    if (!mapping) {
+        return pysdl3_raise(st, errbuf);
+    }
+    PyObject *result = PyUnicode_FromString(mapping);
+    SDL_free(mapping);
+    return result;
+}
+
 PyDoc_STRVAR(Gamepad_close_doc, "close() -> None\n\nClose the gamepad.");
 
 static PyObject *
@@ -917,6 +1370,12 @@ static PyMethodDef Gamepad_methods[] = {
      Gamepad_get_axis_doc},
     {"get_button", (PyCFunction)(void (*)(void))Gamepad_get_button, METH_VARARGS | METH_KEYWORDS,
      Gamepad_get_button_doc},
+    {"rumble", (PyCFunction)(void (*)(void))Device_rumble, METH_VARARGS | METH_KEYWORDS,
+     Device_rumble_doc},
+    {"rumble_triggers", (PyCFunction)(void (*)(void))Device_rumble_triggers,
+     METH_VARARGS | METH_KEYWORDS, Device_rumble_triggers_doc},
+    {"set_led", (PyCFunction)(void (*)(void))Device_set_led, METH_VARARGS | METH_KEYWORDS,
+     Device_set_led_doc},
     {"close", Gamepad_close, METH_NOARGS, Gamepad_close_doc},
     {"__enter__", Gamepad_enter, METH_NOARGS, Gamepad_enter_doc},
     {"__exit__", Gamepad_exit, METH_VARARGS, Gamepad_exit_doc},
@@ -924,6 +1383,12 @@ static PyMethodDef Gamepad_methods[] = {
 
 static PyGetSetDef Gamepad_getset[] = {
     {"name", Gamepad_get_name, NULL, Gamepad_name_doc, NULL},
+    {"guid", Device_get_guid, NULL, Device_guid_doc, NULL},
+    {"vendor", Device_get_usb_id, NULL, Device_vendor_doc, NULL},
+    {"product", Device_get_usb_id, NULL, Device_product_doc, (void *)1},
+    {"power_info", Device_get_power_info, NULL, Device_power_info_doc, NULL},
+    {"connection_state", Device_get_connection_state, NULL, Device_connection_state_doc, NULL},
+    {"mapping", Gamepad_get_mapping, NULL, Gamepad_mapping_doc, NULL},
     {"axes", Gamepad_get_axes, NULL, Gamepad_axes_doc, NULL},
     {"buttons", Gamepad_get_buttons, NULL, Gamepad_buttons_doc, NULL},
     {NULL, NULL, NULL, NULL, NULL}};
@@ -944,9 +1409,150 @@ static PyType_Spec Gamepad_spec = {
     "sdl3.Gamepad", sizeof(GamepadObject), 0, Py_TPFLAGS_DEFAULT, Gamepad_slots,
 };
 
+PyDoc_STRVAR(add_gamepad_mapping_doc,
+             "add_gamepad_mapping(mapping: str) -> bool\n\n"
+             "Add or update a gamepad mapping string. Return True if it was new and False if\n"
+             "it updated an existing mapping.");
+
+static PyObject *
+add_gamepad_mapping(PyObject *self, PyObject *args, PyObject *kwds)
+{
+    ModuleState *st = pysdl3_state_from_module(self);
+    if (!st) {
+        return NULL;
+    }
+    static char *kwlist[] = {"mapping", NULL};
+    const char *mapping;
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "s:add_gamepad_mapping", kwlist, &mapping)) {
+        return NULL;
+    }
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    PYSDL3_LOCK(st);
+    SDL_ClearError();
+    int result = SDL_AddGamepadMapping(mapping);
+    if (result < 0) {
+        pysdl3_capture_error(errbuf, sizeof errbuf);
+    }
+    PYSDL3_UNLOCK(st);
+    if (result < 0) {
+        return pysdl3_raise(st, errbuf);
+    }
+    return PyBool_FromLong(result);
+}
+
+PyDoc_STRVAR(add_gamepad_mappings_from_file_doc,
+             "add_gamepad_mappings_from_file(path) -> int\n\n"
+             "Load mappings from a gamecontrollerdb.txt style file and return how many new\n"
+             "ones were added. Lines without a matching ``platform:`` field are skipped.");
+
+static PyObject *
+add_gamepad_mappings_from_file(PyObject *self, PyObject *args, PyObject *kwds)
+{
+    ModuleState *st = pysdl3_state_from_module(self);
+    if (!st) {
+        return NULL;
+    }
+    static char *kwlist[] = {"path", NULL};
+    PyObject *path_bytes = NULL;
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "O&:add_gamepad_mappings_from_file", kwlist,
+                                     PyUnicode_FSConverter, &path_bytes)) {
+        return NULL;
+    }
+    const char *path = PyBytes_AS_STRING(path_bytes);
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    PYSDL3_LOCK(st);
+    SDL_ClearError();
+    int result = SDL_AddGamepadMappingsFromFile(path);
+    if (result < 0) {
+        pysdl3_capture_error(errbuf, sizeof errbuf);
+    }
+    PYSDL3_UNLOCK(st);
+    Py_DECREF(path_bytes);
+    if (result < 0) {
+        return pysdl3_raise(st, errbuf);
+    }
+    return PyLong_FromLong(result);
+}
+
+/* Copy the 16 bytes of an sdl3.guid.GUID into out; returns -1 with an exception set. */
+static int
+parse_guid(PyObject *obj, SDL_GUID *out)
+{
+    PyObject *module = PyImport_ImportModule("sdl3.guid");
+    if (!module) {
+        return -1;
+    }
+    PyObject *cls = PyObject_GetAttrString(module, "GUID");
+    Py_DECREF(module);
+    if (!cls) {
+        return -1;
+    }
+    int is_guid = PyObject_IsInstance(obj, cls);
+    Py_DECREF(cls);
+    if (is_guid <= 0) {
+        if (is_guid == 0) {
+            PyErr_SetString(PyExc_TypeError, "guid must be an sdl3.guid.GUID");
+        }
+        return -1;
+    }
+    PyObject *data = PyObject_CallMethod(obj, "to_bytes", NULL);
+    if (!data) {
+        return -1;
+    }
+    char *buf;
+    Py_ssize_t len;
+    if (PyBytes_AsStringAndSize(data, &buf, &len) < 0 || len != (Py_ssize_t)sizeof out->data) {
+        Py_DECREF(data);
+        if (!PyErr_Occurred()) {
+            PyErr_SetString(PyExc_ValueError, "GUID data must be exactly 16 bytes");
+        }
+        return -1;
+    }
+    SDL_memcpy(out->data, buf, sizeof out->data);
+    Py_DECREF(data);
+    return 0;
+}
+
+PyDoc_STRVAR(get_gamepad_mapping_doc,
+             "get_gamepad_mapping(guid: sdl3.guid.GUID) -> str | None\n\n"
+             "Return the mapping string registered for a GUID, or None if there is none.");
+
+static PyObject *
+get_gamepad_mapping(PyObject *self, PyObject *args, PyObject *kwds)
+{
+    ModuleState *st = pysdl3_state_from_module(self);
+    if (!st) {
+        return NULL;
+    }
+    static char *kwlist[] = {"guid", NULL};
+    PyObject *guid_obj;
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "O:get_gamepad_mapping", kwlist, &guid_obj)) {
+        return NULL;
+    }
+    SDL_GUID guid;
+    if (parse_guid(guid_obj, &guid) < 0) {
+        return NULL;
+    }
+    PYSDL3_LOCK(st);
+    char *mapping = SDL_GetGamepadMappingForGUID(guid);
+    PYSDL3_UNLOCK(st);
+    if (!mapping) {
+        Py_RETURN_NONE;
+    }
+    PyObject *result = PyUnicode_FromString(mapping);
+    SDL_free(mapping);
+    return result;
+}
+
 static PyMethodDef joystick_methods[] = {
     {"get_joysticks", get_joysticks, METH_NOARGS, get_joysticks_doc},
     {"get_gamepads", get_gamepads, METH_NOARGS, get_gamepads_doc},
+    {"add_gamepad_mapping", (PyCFunction)(void (*)(void))add_gamepad_mapping,
+     METH_VARARGS | METH_KEYWORDS, add_gamepad_mapping_doc},
+    {"add_gamepad_mappings_from_file", (PyCFunction)(void (*)(void))add_gamepad_mappings_from_file,
+     METH_VARARGS | METH_KEYWORDS, add_gamepad_mappings_from_file_doc},
+    {"get_gamepad_mapping", (PyCFunction)(void (*)(void))get_gamepad_mapping,
+     METH_VARARGS | METH_KEYWORDS, get_gamepad_mapping_doc},
     {NULL, NULL, 0, NULL}};
 
 int
@@ -972,6 +1578,23 @@ sdl_joystick_module(PyObject *m)
         return -1;
     }
     if (PyModule_AddObjectRef(m, "Gamepad", st->t_gamepad) < 0) {
+        return -1;
+    }
+    if (PyModule_AddIntConstant(m, "HAT_CENTERED", SDL_HAT_CENTERED) < 0 ||
+        PyModule_AddIntConstant(m, "HAT_UP", SDL_HAT_UP) < 0 ||
+        PyModule_AddIntConstant(m, "HAT_RIGHT", SDL_HAT_RIGHT) < 0 ||
+        PyModule_AddIntConstant(m, "HAT_DOWN", SDL_HAT_DOWN) < 0 ||
+        PyModule_AddIntConstant(m, "HAT_LEFT", SDL_HAT_LEFT) < 0 ||
+        PyModule_AddIntConstant(m, "HAT_RIGHTUP", SDL_HAT_RIGHTUP) < 0 ||
+        PyModule_AddIntConstant(m, "HAT_RIGHTDOWN", SDL_HAT_RIGHTDOWN) < 0 ||
+        PyModule_AddIntConstant(m, "HAT_LEFTUP", SDL_HAT_LEFTUP) < 0 ||
+        PyModule_AddIntConstant(m, "HAT_LEFTDOWN", SDL_HAT_LEFTDOWN) < 0 ||
+        PyModule_AddIntConstant(m, "JOYSTICK_CONNECTION_UNKNOWN", SDL_JOYSTICK_CONNECTION_UNKNOWN) <
+            0 ||
+        PyModule_AddIntConstant(m, "JOYSTICK_CONNECTION_WIRED", SDL_JOYSTICK_CONNECTION_WIRED) <
+            0 ||
+        PyModule_AddIntConstant(m, "JOYSTICK_CONNECTION_WIRELESS",
+                                SDL_JOYSTICK_CONNECTION_WIRELESS) < 0) {
         return -1;
     }
     if (PyModule_AddFunctions(m, joystick_methods) < 0) {

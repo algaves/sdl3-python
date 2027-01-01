@@ -81,6 +81,7 @@ Font_init(PyObject *self_obj, PyObject *args, PyObject *kwds)
     int result = 0;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     if (ensure_ttf_init_locked(st, errbuf, sizeof errbuf) < 0) {
         result = -1;
     } else {
@@ -97,7 +98,7 @@ Font_init(PyObject *self_obj, PyObject *args, PyObject *kwds)
     PYSDL3_UNLOCK(st);
     Py_DECREF(path_bytes);
     if (result < 0) {
-        PyErr_SetString(st->SdlError, errbuf);
+        pysdl3_raise(st, errbuf);
     }
     return result;
 }
@@ -157,6 +158,7 @@ Font_set_size(PyObject *self_obj, PyObject *value, void *Py_UNUSED(closure))
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     const char *errmsg = NULL;
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     TTF_Font *font = font_ptr(st, self_obj, &errmsg);
     if (font) {
         ok = TTF_SetFontSize(font, size);
@@ -170,7 +172,7 @@ Font_set_size(PyObject *self_obj, PyObject *value, void *Py_UNUSED(closure))
         return -1;
     }
     if (!ok) {
-        PyErr_SetString(st->SdlError, errbuf);
+        pysdl3_raise(st, errbuf);
         return -1;
     }
     return 0;

@@ -23,6 +23,7 @@ ui_message_box(PyObject *self, PyObject *args, PyObject *kwds)
     bool ok = false;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     if (window_obj != Py_None) {
         win = pysdl3_window_ptr(st, window_obj, &errmsg, &errkind);
         if (!win) {

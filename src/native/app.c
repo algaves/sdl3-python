@@ -85,6 +85,7 @@ pysdl3_app_iterate(void *appstate)
     if (!ctx || !ctx->iterate_cb || ctx->iterate_cb == Py_None) {
         return SDL_APP_SUCCESS;
     }
+    pysdl3_events_app_iterate(ctx->st);
     PyObject *res = PyObject_CallFunctionObjArgs(ctx->iterate_cb, NULL);
     if (!res) {
         app_capture_exception(ctx);
@@ -102,13 +103,7 @@ pysdl3_app_event(void *appstate, SDL_Event *event)
     if (!ctx || !ctx->event_cb || ctx->event_cb == Py_None) {
         return SDL_APP_CONTINUE;
     }
-    PyObject *py_event = pysdl3_event_from_sdl(ctx->st, event);
-    if (!py_event) {
-        app_capture_exception(ctx);
-        return SDL_APP_FAILURE;
-    }
-    PyObject *res = PyObject_CallFunctionObjArgs(ctx->event_cb, py_event, NULL);
-    Py_DECREF(py_event);
+    PyObject *res = pysdl3_events_app_call(ctx->st, ctx->event_cb, event);
     if (!res) {
         app_capture_exception(ctx);
         return SDL_APP_FAILURE;
@@ -137,6 +132,18 @@ pysdl3_app_quit(void *appstate, SDL_AppResult result)
         return;
     }
     Py_DECREF(res);
+}
+
+/* SDL calls SDL_Quit() right after this, without the module lock and without
+   invalidating handles. Do the full teardown first, so that call has no work left. */
+static void SDLCALL
+pysdl3_app_quit_all(void *appstate, SDL_AppResult result)
+{
+    AppCallbackState *ctx = (AppCallbackState *)appstate;
+    pysdl3_app_quit(appstate, result);
+    if (ctx) {
+        pysdl3_quit_all(ctx->st);
+    }
 }
 
 static void
@@ -224,11 +231,13 @@ app_run(PyObject *self, PyObject *args, PyObject *kwds)
         return NULL;
     }
     g_active_app_ctx = &ctx;
+    pysdl3_events_app_begin(st);
     /* SDL_EnterAppMainCallbacks runs callbacks on the calling thread and
        returns a process exit code (0 = success, non-zero = failure). */
     int rc = SDL_EnterAppMainCallbacks(argc, c_argv, pysdl3_app_init, pysdl3_app_iterate,
-                                       pysdl3_app_event, pysdl3_app_quit);
+                                       pysdl3_app_event, pysdl3_app_quit_all);
     g_active_app_ctx = NULL;
+    pysdl3_events_app_end(st);
     free_c_argv(c_argv, argc);
 
     if (ctx.has_error) {

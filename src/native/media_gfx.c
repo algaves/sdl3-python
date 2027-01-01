@@ -81,6 +81,7 @@ media_camera_get_ids(PyObject *self, PyObject *Py_UNUSED(ignored))
     SDL_CameraID *ids;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     ids = SDL_GetCameras(&count);
     if (!ids) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
@@ -125,6 +126,7 @@ camera_init(PyObject *self_obj, PyObject *args, PyObject *kwds)
     unsigned long gen = 0;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     handle = SDL_OpenCamera((SDL_CameraID)instance_id, NULL);
     if (handle) {
         gen = st->generation;
@@ -362,6 +364,7 @@ media_vk_load_library(PyObject *self, PyObject *args, PyObject *kwds)
     bool ok;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     ok = SDL_Vulkan_LoadLibrary(path);
     if (!ok) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
@@ -394,6 +397,7 @@ media_vk_get_instance_extensions(PyObject *self, PyObject *Py_UNUSED(ignored))
     char const *const *exts = NULL;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     exts = SDL_Vulkan_GetInstanceExtensions(&count);
     if (!exts) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
@@ -436,6 +440,7 @@ media_vk_get_proc_addr(PyObject *self, PyObject *args, PyObject *kwds)
     pysdl3_vk_void_fn proc = NULL;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     loader = (pysdl3_vk_get_instance_proc_addr_fn)SDL_Vulkan_GetVkGetInstanceProcAddr();
     if (!loader) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
@@ -507,6 +512,7 @@ media_gl_set_attribute(PyObject *self, PyObject *args, PyObject *kwds)
     bool ok;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     ok = SDL_GL_SetAttribute((SDL_GLAttr)attr, value);
     if (!ok) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
@@ -531,6 +537,7 @@ media_gl_get_attribute(PyObject *self, PyObject *args, PyObject *kwds)
     bool ok;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     ok = SDL_GL_GetAttribute((SDL_GLAttr)attr, &value);
     if (!ok) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
@@ -592,6 +599,7 @@ media_gl_get_swap_interval(PyObject *self, PyObject *Py_UNUSED(ignored))
     bool ok;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     ok = SDL_GL_GetSwapInterval(&interval);
     if (!ok) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
@@ -618,6 +626,7 @@ media_gl_set_swap_interval(PyObject *self, PyObject *args, PyObject *kwds)
     bool ok;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     ok = SDL_GL_SetSwapInterval(interval);
     if (!ok) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
@@ -659,6 +668,7 @@ gl_context_init(PyObject *self_obj, PyObject *args, PyObject *kwds)
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     bool win_ok = false;
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     SDL_Window *win = pysdl3_window_ptr(st, window_obj, &errmsg, &errkind);
     if (win) {
         win_ok = true;
@@ -720,6 +730,7 @@ gl_context_make_current(PyObject *self_obj, PyObject *args, PyObject *kwds)
     bool ok = false;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     SDL_GLContext ctx = gl_context_state(self_obj, st, &errmsg);
     if (ctx) {
         ctx_ok = true;
@@ -763,6 +774,7 @@ gl_context_swap(PyObject *self_obj, PyObject *args, PyObject *kwds)
     bool ok = false;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     SDL_GLContext ctx = gl_context_state(self_obj, st, &errmsg);
     if (ctx) {
         ctx_ok = true;

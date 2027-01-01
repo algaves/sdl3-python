@@ -110,6 +110,7 @@ sc_compile_spirv(PyObject *module, PyObject *args, PyObject *kwds)
     void *data = NULL;
     size_t size = 0;
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     if (ensure_sc_init_locked(st, errbuf, sizeof errbuf) < 0) {
         ok = false;
     } else {
@@ -154,6 +155,7 @@ sc_compile_dxbc(PyObject *module, PyObject *args, PyObject *kwds)
     void *data = NULL;
     size_t size = 0;
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     if (ensure_sc_init_locked(st, errbuf, sizeof errbuf) < 0) {
         ok = false;
     } else {
@@ -199,6 +201,7 @@ sc_compile_dxil(PyObject *module, PyObject *args, PyObject *kwds)
     void *data = NULL;
     size_t size = 0;
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     if (ensure_sc_init_locked(st, errbuf, sizeof errbuf) < 0) {
         ok = false;
     } else {
@@ -243,6 +246,7 @@ sc_transpile_msl(PyObject *module, PyObject *args, PyObject *kwds)
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     char *text = NULL;
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     if (ensure_sc_init_locked(st, errbuf, sizeof errbuf) < 0) {
         ok = false;
     } else {
@@ -355,6 +359,7 @@ sc_reflect_graphics(PyObject *module, PyObject *args, PyObject *kwds)
     unsigned int num_samplers = 0, num_storage_textures = 0, num_storage_buffers = 0,
                  num_uniform_buffers = 0;
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     if (ensure_sc_init_locked(st, errbuf, sizeof errbuf) < 0) {
         ok = false;
     } else {

@@ -19,6 +19,7 @@ sdl_py_init(PyObject *self, PyObject *args, PyObject *kwds)
     bool ok;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     ok = SDL_Init((SDL_InitFlags)flags);
     if (!ok) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
@@ -27,18 +28,17 @@ sdl_py_init(PyObject *self, PyObject *args, PyObject *kwds)
     return pysdl3_check_result(st, ok, errbuf);
 }
 
-static PyObject *
-sdl_py_quit(PyObject *self, PyObject *Py_UNUSED(ignored))
+void
+pysdl3_quit_all(ModuleState *st)
 {
-    ModuleState *st = pysdl3_state_from_module(self);
-    if (!st) {
-        return NULL;
-    }
     /* Invalidates every handle created before this call: SDL_Quit() frees them.
        The generation bump and the teardown happen under the lock so no other
        thread can be inside an SDL call on a handle while it is destroyed. */
+    PyObject *released[2];
     PYSDL3_LOCK(st);
+    pysdl3_events_before_quit(st);
     st->generation++;
+    pysdl3_gpu_quit(st);
 #if PYSDL3_HAS_TTF
     if (st->ttf_initialized) {
         TTF_Quit();
@@ -64,7 +64,20 @@ sdl_py_quit(PyObject *self, PyObject *Py_UNUSED(ignored))
     }
 #endif
     SDL_Quit();
+    pysdl3_events_after_quit(st, released);
     PYSDL3_UNLOCK(st);
+    Py_XDECREF(released[0]);
+    Py_XDECREF(released[1]);
+}
+
+static PyObject *
+sdl_py_quit(PyObject *self, PyObject *Py_UNUSED(ignored))
+{
+    ModuleState *st = pysdl3_state_from_module(self);
+    if (!st) {
+        return NULL;
+    }
+    pysdl3_quit_all(st);
     Py_RETURN_NONE;
 }
 
@@ -83,6 +96,7 @@ sdl_py_init_subsystem(PyObject *self, PyObject *args, PyObject *kwds)
     bool ok;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     ok = SDL_InitSubSystem((SDL_InitFlags)flags);
     if (!ok) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
@@ -105,9 +119,14 @@ sdl_py_quit_subsystem(PyObject *self, PyObject *args, PyObject *kwds)
     }
     /* shortcut: quit_subsystem does not invalidate handles (a single generation counter
        cannot model granular SDL teardown); upgrade to per-subsystem generations if needed. */
+    PyObject *released[2];
     PYSDL3_LOCK(st);
+    pysdl3_events_before_quit(st);
     SDL_QuitSubSystem((SDL_InitFlags)flags);
+    pysdl3_events_after_quit(st, released);
     PYSDL3_UNLOCK(st);
+    Py_XDECREF(released[0]);
+    Py_XDECREF(released[1]);
     Py_RETURN_NONE;
 }
 
@@ -140,14 +159,6 @@ sdl_py_get_version(PyObject *Py_UNUSED(self), PyObject *Py_UNUSED(ignored))
 }
 
 static PyObject *
-sdl_py_get_error(PyObject *Py_UNUSED(self), PyObject *Py_UNUSED(ignored))
-{
-    /* SDL_GetError is thread-local and never fails. */
-    const char *err = SDL_GetError();
-    return PyUnicode_FromString(err ? err : "");
-}
-
-static PyObject *
 sdl_py_get_platform(PyObject *Py_UNUSED(self), PyObject *Py_UNUSED(ignored))
 {
     const char *platform = SDL_GetPlatform();
@@ -156,7 +167,7 @@ sdl_py_get_platform(PyObject *Py_UNUSED(self), PyObject *Py_UNUSED(ignored))
 
 static PyMethodDef init_methods[] = {
     {"init", (PyCFunction)(void (*)(void))sdl_py_init, METH_VARARGS | METH_KEYWORDS,
-     "init(flags=SDL_INIT_VIDEO) -> None\n\nInitialize SDL subsystems. Add audio, joystick or "
+     "init(flags=INIT_VIDEO) -> None\n\nInitialize SDL subsystems. Add audio, joystick or "
      "gamepad support with init_subsystem()."},
     {"quit", sdl_py_quit, METH_NOARGS,
      "quit() -> None\n\nShut down all initialized SDL subsystems."},
@@ -171,8 +182,6 @@ static PyMethodDef init_methods[] = {
     {"get_version", sdl_py_get_version, METH_NOARGS,
      "get_version() -> tuple[int, int, int]\n\nReturn the linked SDL version as (major, minor, "
      "micro)."},
-    {"get_error", sdl_py_get_error, METH_NOARGS,
-     "get_error() -> str\n\nReturn the last SDL error message."},
     {"get_platform", sdl_py_get_platform, METH_NOARGS,
      "get_platform() -> str\n\nReturn the name of the platform SDL is running on."},
     {NULL, NULL, 0, NULL}};

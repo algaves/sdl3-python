@@ -41,6 +41,11 @@ static const char *const sdl3_backing_names[] = {
     "Address", "Server", "Stream", "DatagramSocket", "resolve_hostname", "connect",
     "_net_available",
 #endif
+    /* gpu: objects created by a Device, and its constants */
+    "GpuGraphicsPipeline", "GpuComputePipeline", "GpuBuffer", "GpuTransferBuffer", "GpuTexture",
+    "GpuSampler", "GpuFence", "GpuCommandBuffer", "GpuRenderPass", "GpuComputePass", "GpuCopyPass",
+    "_gpu_constants",
+    /* gpu: device, shader and driver queries */
     "Device", "Shader", "get_num_drivers", "get_driver", "get_drivers", "supports_shader_formats",
     "GPU_SHADERFORMAT_SPIRV", "GPU_SHADERFORMAT_DXBC", "GPU_SHADERFORMAT_DXIL",
     "GPU_SHADERFORMAT_MSL", "GPU_SHADERFORMAT_METALLIB", "GPUSHADERSTAGE_VERTEX",
@@ -234,17 +239,27 @@ sdl3_exec(PyObject *m)
     if (PyModule_AddObjectRef(m, "SdlError", st->SdlError) < 0) {
         return -1;
     }
+    PyObject *bases = PyTuple_Pack(2, st->SdlError, PyExc_MemoryError);
+    if (!bases) {
+        return -1;
+    }
+    st->SdlMemoryError = PyErr_NewException("sdl3.SdlMemoryError", bases, NULL);
+    Py_DECREF(bases);
+    if (!st->SdlMemoryError || PyModule_AddObjectRef(m, "SdlMemoryError", st->SdlMemoryError) < 0) {
+        return -1;
+    }
 
-    if (sdl_init_module(m) < 0 || sdl_events_module(m) < 0 || sdl_video_module(m) < 0 ||
-        sdl_render_module(m) < 0 || sdl_audio_module(m) < 0 || sdl_joystick_module(m) < 0 ||
-        sdl_keyboard_module(m) < 0 || sdl_keycodes_module(m) < 0 || sdl_surface_module(m) < 0 ||
-        sdl_image_module(m) < 0 || sdl_ttf_module(m) < 0 || sdl_mixer_module(m) < 0 ||
-        sdl_net_module(m) < 0 || sdl_gpu_module(m) < 0 || sdl_shadercross_module(m) < 0 ||
-        sdl_iostream_module(m) < 0 || sdl_asyncio_module(m) < 0 || sdl_sensor_module(m) < 0 ||
-        sdl_app_module(m) < 0 || sdl_mouse_module(m) < 0 || sdl_touch_module(m) < 0 ||
-        sdl_haptic_module(m) < 0 || sdl_timer_module(m) < 0 || sdl_system_module(m) < 0 ||
-        sdl_ui_module(m) < 0 || sdl_io_extra_module(m) < 0 || sdl_media_gfx_module(m) < 0 ||
-        sdl_lowlevel_module(m) < 0 || PyModule_AddFunctions(m, sdl3_methods) < 0) {
+    if (sdl_init_module(m) < 0 || sdl_error_module(m) < 0 || sdl_events_module(m) < 0 ||
+        sdl_video_module(m) < 0 || sdl_render_module(m) < 0 || sdl_audio_module(m) < 0 ||
+        sdl_joystick_module(m) < 0 || sdl_keyboard_module(m) < 0 || sdl_keycodes_module(m) < 0 ||
+        sdl_surface_module(m) < 0 || sdl_image_module(m) < 0 || sdl_ttf_module(m) < 0 ||
+        sdl_mixer_module(m) < 0 || sdl_net_module(m) < 0 || sdl_gpu_module(m) < 0 ||
+        sdl_shadercross_module(m) < 0 || sdl_iostream_module(m) < 0 || sdl_asyncio_module(m) < 0 ||
+        sdl_sensor_module(m) < 0 || sdl_app_module(m) < 0 || sdl_mouse_module(m) < 0 ||
+        sdl_touch_module(m) < 0 || sdl_haptic_module(m) < 0 || sdl_timer_module(m) < 0 ||
+        sdl_system_module(m) < 0 || sdl_ui_module(m) < 0 || sdl_io_extra_module(m) < 0 ||
+        sdl_media_gfx_module(m) < 0 || sdl_lowlevel_module(m) < 0 ||
+        PyModule_AddFunctions(m, sdl3_methods) < 0) {
         return -1;
     }
     if (sdl3_import_satellites(m) < 0 || sdl3_set_all(m) < 0) {
@@ -261,11 +276,16 @@ sdl3_clear(PyObject *m)
         return 0;
     }
     Py_CLEAR(st->SdlError);
+    Py_CLEAR(st->SdlMemoryError);
+    Py_CLEAR(st->t_error_scope);
     Py_CLEAR(st->t_window);
+    Py_CLEAR(st->t_display_mode);
     Py_CLEAR(st->t_renderer);
     Py_CLEAR(st->t_event);
     Py_CLEAR(st->t_event_iterator);
+    pysdl3_events_clear(st);
     Py_CLEAR(st->t_audio_device);
+    Py_CLEAR(st->t_audio_stream);
     Py_CLEAR(st->t_joystick);
     Py_CLEAR(st->t_gamepad);
     Py_CLEAR(st->t_device_sequence);
@@ -280,7 +300,9 @@ sdl3_clear(PyObject *m)
     Py_CLEAR(st->t_net_stream);
     Py_CLEAR(st->t_net_datagram);
     Py_CLEAR(st->t_gpu_device);
-    Py_CLEAR(st->t_gpu_shader);
+    for (int i = 0; i < PYSDL3_GPU_TYPE_COUNT; i++) {
+        Py_CLEAR(st->t_gpu_types[i]);
+    }
     Py_CLEAR(st->t_iostream);
     Py_CLEAR(st->t_asyncio_queue);
     Py_CLEAR(st->t_asyncio);
@@ -295,6 +317,9 @@ static void
 sdl3_free(void *m)
 {
     ModuleState *st = (ModuleState *)PyModule_GetState((PyObject *)m);
+    if (st) {
+        pysdl3_events_free(st);
+    }
     if (st && st->lock) {
         PyThread_free_lock(st->lock);
         st->lock = NULL;
@@ -314,7 +339,9 @@ static struct PyModuleDef sdl3_module = {
         "    init_subsystem(flags) / quit_subsystem(flags): manage individual subsystems.\n"
         "    was_init(flags): return a bitmask of initialized subsystems.\n"
         "    get_version(): return the linked SDL version as ``(major, minor, micro)``.\n"
-        "    get_error(): return the last SDL error message.\n"
+        "    get_error() / set_error(e) / clear_error() / check_error(): the thread-local "
+        "SDL error.\n"
+        "    error_scope(): context manager isolating the SDL error of a block.\n"
         "    get_platform(): return the platform name.\n"
         "    pump_events() / poll_event() / poll_events() / wait_event(timeout_ms): process "
         "events;\n"

@@ -47,7 +47,7 @@ image_load(PyObject *module, PyObject *args, PyObject *kwds)
 }
 
 PyDoc_STRVAR(image_load_texture_doc,
-             "load_texture(renderer: Renderer, path: str | os.PathLike[str]) -> Texture\n\n"
+             "load_texture(renderer: Renderer, path: str | os.PathLike[str]) -> sdl3.Texture\n\n"
              "Load an image file directly into a Texture for the given Renderer.");
 
 static PyObject *

@@ -190,6 +190,7 @@ AsyncIOQueue_init(PyObject *self_obj, PyObject *args, PyObject *kwds)
     errbuf[0] = '\0';
 
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     queue = SDL_CreateAsyncIOQueue();
     if (!queue) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
@@ -251,6 +252,7 @@ AsyncIOQueue_poll_result(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
     AsyncIOQueueObject *self = (AsyncIOQueueObject *)self_obj;
     SDL_AsyncIOQueue *queue = NULL;
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     queue = self->queue;
     PYSDL3_UNLOCK(st);
 
@@ -296,6 +298,7 @@ AsyncIOQueue_wait_result(PyObject *self_obj, PyObject *args, PyObject *kwds)
     AsyncIOQueueObject *self = (AsyncIOQueueObject *)self_obj;
     SDL_AsyncIOQueue *queue = NULL;
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     queue = self->queue;
     PYSDL3_UNLOCK(st);
 
@@ -515,7 +518,8 @@ AsyncIO_open_async(PyTypeObject *cls, PyObject *args, PyObject *kwds)
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     errbuf[0] = '\0';
 
-    Py_BEGIN_ALLOW_THREADS io = SDL_AsyncIOFromFile(path, mode);
+    Py_BEGIN_ALLOW_THREADS SDL_ClearError();
+    io = SDL_AsyncIOFromFile(path, mode);
     if (!io) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
     }
@@ -553,6 +557,7 @@ AsyncIO_get_size(PyObject *self_obj, void *Py_UNUSED(closure))
     errbuf[0] = '\0';
 
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     io = self->io;
     if (io) {
         size = SDL_GetAsyncIOSize(io);
@@ -611,6 +616,7 @@ AsyncIO_read_async(PyObject *self_obj, PyObject *args, PyObject *kwds)
     errbuf[0] = '\0';
 
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     SDL_AsyncIOQueue *queue = asyncio_queue_ptr_locked(st, queue_obj, &errmsg);
     if (queue) {
         if (!self->io) {
@@ -673,6 +679,7 @@ AsyncIO_write_async(PyObject *self_obj, PyObject *args, PyObject *kwds)
     errbuf[0] = '\0';
 
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     SDL_AsyncIOQueue *queue = asyncio_queue_ptr_locked(st, queue_obj, &errmsg);
     if (queue) {
         if (!self->io) {
@@ -722,6 +729,7 @@ AsyncIO_close_async(PyObject *self_obj, PyObject *args, PyObject *kwds)
     errbuf[0] = '\0';
 
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     SDL_AsyncIOQueue *queue = asyncio_queue_ptr_locked(st, queue_obj, &errmsg);
     if (queue) {
         if (!self->io) {
@@ -876,6 +884,7 @@ py_asyncio_load_file(PyObject *m, PyObject *args, PyObject *kwds)
     errbuf[0] = '\0';
 
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     SDL_AsyncIOQueue *queue = asyncio_queue_ptr_locked(st, queue_obj, &errmsg);
     if (queue) {
         ok = SDL_LoadFileAsync(path, queue,

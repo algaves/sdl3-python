@@ -72,6 +72,7 @@ timer_now_ns(PyObject *self, PyObject *Py_UNUSED(ignored))
     bool ok;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     ok = SDL_GetCurrentTime(&ticks);
     if (!ok) {
         pysdl3_capture_error(errbuf, sizeof errbuf);

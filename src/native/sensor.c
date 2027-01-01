@@ -34,6 +34,7 @@ sensor_get_ids(PyObject *self, PyObject *Py_UNUSED(ignored))
     SDL_SensorID *ids;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     ids = SDL_GetSensors(&count);
     if (!ids) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
@@ -91,6 +92,7 @@ sensor_init(PyObject *self_obj, PyObject *args, PyObject *kwds)
     unsigned long gen = 0;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     handle = SDL_OpenSensor((SDL_SensorID)instance_id);
     if (handle) {
         gen = st->generation;
@@ -283,6 +285,7 @@ sensor_read_values(PyObject *self_obj, int num_values)
     bool ok = false;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     SDL_Sensor *s = sensor_state(self_obj, st, &errmsg);
     if (s) {
         ok = SDL_GetSensorData(s, values, num_values);

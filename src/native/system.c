@@ -11,6 +11,7 @@ sys_clipboard_get_text(PyObject *self, PyObject *Py_UNUSED(ignored))
     char *text = NULL;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     text = SDL_GetClipboardText();
     if (!text) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
@@ -39,6 +40,7 @@ sys_clipboard_set_text(PyObject *self, PyObject *args, PyObject *kwds)
     bool ok;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     ok = SDL_SetClipboardText(text);
     if (!ok) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
@@ -71,6 +73,7 @@ sys_clipboard_clear(PyObject *self, PyObject *Py_UNUSED(ignored))
     bool ok;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     ok = SDL_ClearClipboardData();
     if (!ok) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
@@ -336,6 +339,7 @@ sys_open_url(PyObject *self, PyObject *args, PyObject *kwds)
     bool ok;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     ok = SDL_OpenURL(url);
     if (!ok) {
         pysdl3_capture_error(errbuf, sizeof errbuf);

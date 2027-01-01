@@ -336,9 +336,21 @@ Texture_new(PyTypeObject *type, PyObject *Py_UNUSED(args), PyObject *Py_UNUSED(k
     return (PyObject *)self;
 }
 
+/* GC-tracked because Renderer.target closes a Renderer <-> Texture cycle. */
+static int
+Texture_traverse(PyObject *self_obj, visitproc visit, void *arg)
+{
+#if PYSDL3_PY_AT_LEAST(3, 9)
+    Py_VISIT(Py_TYPE(self_obj));
+#endif
+    Py_VISIT(((TextureObject *)self_obj)->renderer);
+    return 0;
+}
+
 static void
 Texture_dealloc(PyObject *self_obj)
 {
+    PyObject_GC_UnTrack(self_obj);
     ModuleState *st = pysdl3_state(self_obj);
     PyObject *to_unref = NULL;
     if (st) {
@@ -508,6 +520,7 @@ static PyType_Slot Texture_slots[] = {
      (void *)"An SDL3 texture owned by a Renderer. Supports the context manager protocol."},
     {Py_tp_new, Texture_new},
     {Py_tp_dealloc, Texture_dealloc},
+    {Py_tp_traverse, Texture_traverse},
     {Py_tp_repr, Texture_repr},
     {Py_tp_methods, Texture_methods},
     {Py_tp_getset, Texture_getset},
@@ -515,7 +528,8 @@ static PyType_Slot Texture_slots[] = {
 };
 
 static PyType_Spec Texture_spec = {
-    "sdl3.Texture", sizeof(TextureObject), 0, Py_TPFLAGS_DEFAULT, Texture_slots,
+    "sdl3.Texture", sizeof(TextureObject), 0, Py_TPFLAGS_DEFAULT | Py_TPFLAGS_HAVE_GC,
+    Texture_slots,
 };
 
 int

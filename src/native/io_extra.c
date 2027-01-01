@@ -121,6 +121,7 @@ props_init(PyObject *self_obj, PyObject *args, PyObject *kwds)
     unsigned long gen = 0;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     id = SDL_CreateProperties();
     if (id) {
         gen = st->generation;
@@ -226,6 +227,7 @@ props_set_string(PyObject *self_obj, PyObject *args, PyObject *kwds)
     bool ok = false;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     SDL_PropertiesID id = props_state(self_obj, st, &errmsg);
     if (id) {
         ok = SDL_SetStringProperty(id, name, value);
@@ -298,6 +300,7 @@ props_set_number(PyObject *self_obj, PyObject *args, PyObject *kwds)
     bool ok = false;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     SDL_PropertiesID id = props_state(self_obj, st, &errmsg);
     if (id) {
         ok = SDL_SetNumberProperty(id, name, (Sint64)value);
@@ -358,6 +361,7 @@ props_set_float(PyObject *self_obj, PyObject *args, PyObject *kwds)
     bool ok = false;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     SDL_PropertiesID id = props_state(self_obj, st, &errmsg);
     if (id) {
         ok = SDL_SetFloatProperty(id, name, value);
@@ -418,6 +422,7 @@ props_set_bool(PyObject *self_obj, PyObject *args, PyObject *kwds)
     bool ok = false;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     SDL_PropertiesID id = props_state(self_obj, st, &errmsg);
     if (id) {
         ok = SDL_SetBooleanProperty(id, name, value != 0);
@@ -504,6 +509,7 @@ props_clear_prop(PyObject *self_obj, PyObject *args, PyObject *kwds)
     bool ok = false;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     SDL_PropertiesID id = props_state(self_obj, st, &errmsg);
     if (id) {
         ok = SDL_ClearProperty(id, name);
@@ -537,6 +543,7 @@ props_keys(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
     bool ok = false;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     SDL_PropertiesID id = props_state(self_obj, st, &errmsg);
     if (id) {
         ok = SDL_EnumerateProperties(id, props_enum_cb, &sl);
@@ -686,6 +693,7 @@ fs_pref_path(PyObject *self, PyObject *args, PyObject *kwds)
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     char *path = NULL;
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     path = SDL_GetPrefPath(org, app);
     if (!path) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
@@ -733,7 +741,8 @@ fs_copy_file(PyObject *self, PyObject *args, PyObject *kwds)
     }
     bool ok;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
-    Py_BEGIN_ALLOW_THREADS ok = SDL_CopyFile(src, dst);
+    Py_BEGIN_ALLOW_THREADS SDL_ClearError();
+    ok = SDL_CopyFile(src, dst);
     Py_END_ALLOW_THREADS if (!ok)
     {
         PYSDL3_LOCK(st);
@@ -755,6 +764,7 @@ fs_remove(PyObject *self, PyObject *args, PyObject *kwds)
     if (!st) {
         return NULL;
     }
+    SDL_ClearError();
     bool ok = SDL_RemovePath(path);
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     if (!ok) {
@@ -778,6 +788,7 @@ fs_rename(PyObject *self, PyObject *args, PyObject *kwds)
     if (!st) {
         return NULL;
     }
+    SDL_ClearError();
     bool ok = SDL_RenamePath(old_path, new_path);
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     if (!ok) {
@@ -800,6 +811,7 @@ fs_create_dir(PyObject *self, PyObject *args, PyObject *kwds)
     if (!st) {
         return NULL;
     }
+    SDL_ClearError();
     bool ok = SDL_CreateDirectory(path);
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     if (!ok) {
@@ -831,6 +843,7 @@ fs_list_dir(PyObject *self, PyObject *args, PyObject *kwds)
         return NULL;
     }
     StrList sl = {0};
+    SDL_ClearError();
     bool ok = SDL_EnumerateDirectory(path, fs_enum_cb, &sl);
     if (!ok) {
         if (sl.oom) {
@@ -861,6 +874,7 @@ fs_stat(PyObject *self, PyObject *args, PyObject *kwds)
     }
     SDL_PathInfo info;
     SDL_zero(info);
+    SDL_ClearError();
     bool ok = SDL_GetPathInfo(path, &info);
     if (!ok) {
         char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
@@ -940,6 +954,7 @@ storage_open_title(PyObject *m, PyObject *args, PyObject *kwds)
     unsigned long gen = 0;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     handle = SDL_OpenTitleStorage(override, 0);
     if (handle) {
         gen = st->generation;
@@ -970,6 +985,7 @@ storage_open_user(PyObject *m, PyObject *args, PyObject *kwds)
     unsigned long gen = 0;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     handle = SDL_OpenUserStorage(org, app, 0);
     if (handle) {
         gen = st->generation;
@@ -999,6 +1015,7 @@ storage_open_file(PyObject *m, PyObject *args, PyObject *kwds)
     unsigned long gen = 0;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     handle = SDL_OpenFileStorage(path);
     if (handle) {
         gen = st->generation;
@@ -1145,6 +1162,7 @@ storage_file_size(PyObject *self_obj, PyObject *args, PyObject *kwds)
     bool ok = false;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     SDL_Storage *s = storage_state(self_obj, st, &errmsg);
     if (s) {
         ok = SDL_GetStorageFileSize(s, path, &length);
@@ -1182,6 +1200,7 @@ storage_read_file(PyObject *self_obj, PyObject *args, PyObject *kwds)
     int alloc_failed = 0;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     SDL_Storage *s = storage_state(self_obj, st, &errmsg);
     if (s) {
         ok = SDL_GetStorageFileSize(s, path, &length);
@@ -1237,6 +1256,7 @@ storage_write_file(PyObject *self_obj, PyObject *args, PyObject *kwds)
     bool ok = false;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     SDL_Storage *s = storage_state(self_obj, st, &errmsg);
     if (s) {
         ok = SDL_WriteStorageFile(s, path, data, (Uint64)size);
@@ -1268,6 +1288,7 @@ storage_remove(PyObject *self_obj, PyObject *args, PyObject *kwds)
     bool ok = false;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     SDL_Storage *s = storage_state(self_obj, st, &errmsg);
     if (s) {
         ok = SDL_RemoveStoragePath(s, path);
@@ -1299,6 +1320,7 @@ storage_mkdir(PyObject *self_obj, PyObject *args, PyObject *kwds)
     bool ok = false;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     SDL_Storage *s = storage_state(self_obj, st, &errmsg);
     if (s) {
         ok = SDL_CreateStorageDirectory(s, path);
@@ -1522,6 +1544,7 @@ process_create(PyObject *m, PyObject *args, PyObject *kwds)
     unsigned long gen = 0;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     handle = SDL_CreateProcess(argv, pipe_stdio != 0);
     if (handle) {
         gen = st->generation;
@@ -1680,7 +1703,8 @@ process_read(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
     size_t datasize = 0;
     int exitcode = 0;
     void *data = NULL;
-    Py_BEGIN_ALLOW_THREADS data = SDL_ReadProcess(p, &datasize, &exitcode);
+    Py_BEGIN_ALLOW_THREADS SDL_ClearError();
+    data = SDL_ReadProcess(p, &datasize, &exitcode);
     Py_END_ALLOW_THREADS if (!data)
     {
         char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
@@ -1710,6 +1734,7 @@ process_kill(PyObject *self_obj, PyObject *args, PyObject *kwds)
     bool ok = false;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     SDL_Process *p = process_state(self_obj, st, &errmsg);
     if (p) {
         ok = SDL_KillProcess(p, force != 0);

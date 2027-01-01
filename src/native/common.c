@@ -1,5 +1,6 @@
 #include "common.h"
 #include <stdio.h>
+#include <string.h>
 
 /* Python 3.8 fallback: PyType_FromModuleAndSpec()/PyType_GetModuleState() do
    not exist before 3.9, so the ModuleState is attached to each heap type as a
@@ -119,9 +120,23 @@ pysdl3_capture_error(char *buf, size_t size)
 }
 
 PyObject *
+pysdl3_error_string(const char *msg)
+{
+    return PyUnicode_DecodeUTF8(msg, (Py_ssize_t)strlen(msg), "replace");
+}
+
+PyObject *
 pysdl3_raise(ModuleState *st, const char *msg)
 {
-    PyErr_SetString(st->SdlError, msg ? msg : "");
+    if (!msg) {
+        msg = "";
+    }
+    PyObject *text = pysdl3_error_string(msg);
+    if (text) {
+        bool oom = strcmp(msg, PYSDL3_OOM_MESSAGE) == 0;
+        PyErr_SetObject(oom ? st->SdlMemoryError : st->SdlError, text);
+        Py_DECREF(text);
+    }
     return NULL;
 }
 
