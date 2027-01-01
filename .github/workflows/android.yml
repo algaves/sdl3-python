@@ -66,7 +66,6 @@ jobs:
             -DPYSDL3_SHARED_SDL=ON \
             -DPYTHON_EXECUTABLE="$(which python)"
           cmake --build build/android-${{ matrix.abi }} --parallel
-        continue-on-error: true
 
       - name: Report produced Android shared libraries
         run: |

@@ -358,6 +358,11 @@ endif()
 target_link_libraries(pysdl3 PRIVATE ${PYSDL3_SDL3_TARGET} ${PYSDL3_SATELLITE_LIBS})
 if(APPLE)
   target_link_options(pysdl3 PRIVATE "-undefined" "dynamic_lookup")
+elseif(ANDROID AND NOT Python_Development.Module_FOUND)
+  # On Android/Bionic, ld.lld defaults to --no-undefined; allow Python C API
+  # symbols to resolve from the host interpreter (Termux/Pydroid 3) when no
+  # target libpython is linked during NDK cross-compilation.
+  target_link_options(pysdl3 PRIVATE "-Wl,--unresolved-symbols=ignore-in-object-files")
 endif()
 # The native package initializer lives at sdl3/__init__<EXT_SUFFIX>, so there
 # is no separately importable C extension module.
