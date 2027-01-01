@@ -149,10 +149,21 @@ jobs:
           CIBW_BUILD: ${{ matrix.cibw_build }}
           CIBW_ARCHS_WINDOWS: ${{ matrix.arch }}
           CIBW_BUILD_VERBOSITY: 1
-          CIBW_ENVIRONMENT_WINDOWS: CMAKE_ARGS="${{ env.CMAKE_ARGS }}"
+          CIBW_ENVIRONMENT_WINDOWS: CMAKE_ARGS="${{ env.CMAKE_ARGS }}" SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
           CIBW_REPAIR_WHEEL_COMMAND_WINDOWS: delvewheel repair --add-path "${{ env.VCPKG_BIN }}" -w {dest_dir} {wheel}
-          CIBW_TEST_SKIP: "*"
+          CIBW_TEST_REQUIRES: pytest
+          CIBW_TEST_COMMAND: python -m pytest {project}/tests/test_modules_smoke.py -v -p no:cacheprovider
         run: python -m cibuildwheel --output-dir dist .
+
+      - name: Audit Windows wheel DLL dependencies
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          for whl in dist/*.whl; do
+            echo "=== $whl ==="
+            delvewheel show "$whl"
+            python -c "import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); print('\n'.join(n for n in z.namelist() if n.lower().endswith(('.dll', '.pyd'))))" "$whl"
+          done
 
       - name: Build Linux wheels
         if: runner.os == 'Linux'
@@ -176,6 +187,78 @@ jobs:
         with:
           name: dist-wheels-${{ matrix.label }}
           path: dist/*.whl
+
+  build-pyodide:
+    name: pyodide wasm32 (py${{ matrix.python }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - python: "3.13"
+            pyodide_build: "pyodide-build"
+          - python: "3.12"
+            pyodide_build: "pyodide-build==0.39.4"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install pyodide-build and cmake
+        run: python -m pip install --upgrade pip "${{ matrix.pyodide_build }}" cmake ninja
+      - name: Install matching Emscripten SDK
+        run: |
+          PYODIDE_EMSCRIPTEN_VERSION=$(pyodide config get emscripten_version)
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install "$PYODIDE_EMSCRIPTEN_VERSION"
+          "$RUNNER_TEMP/emsdk/emsdk" activate "$PYODIDE_EMSCRIPTEN_VERSION"
+          echo "EMSDK=$RUNNER_TEMP/emsdk" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/emsdk" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/emsdk/upstream/emscripten" >> "$GITHUB_PATH"
+      - name: Build Pyodide wheel
+        env:
+          CMAKE_ARGS: "-DPYSDL3_WITH_TTF=OFF -DPYSDL3_WITH_NET=OFF -DPYSDL3_WITH_SHADERCROSS=OFF"
+        run: pyodide build --outdir dist .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pyodide-wheel-py${{ matrix.python }}-wasm32
+          path: dist/*.whl
+
+  build-android:
+    name: android (${{ matrix.abi }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - abi: arm64-v8a
+          - abi: x86_64
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Install build tools
+        run: python -m pip install --upgrade pip cmake ninja build
+      - name: Compile SDL3 + sdl3-python (NDK ${{ matrix.abi }})
+        run: |
+          NDK_PATH="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-}}"
+          cmake -S . -B build/android-${{ matrix.abi }} -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK_PATH/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=${{ matrix.abi }} \
+            -DANDROID_PLATFORM=android-24 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DPYSDL3_WITH_TTF=OFF \
+            -DPYSDL3_WITH_SHADERCROSS=OFF \
+            -DPYSDL3_SHARED_SDL=ON \
+            -DPYTHON_EXECUTABLE="$(which python)"
+          cmake --build build/android-${{ matrix.abi }} --parallel
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-libs-${{ matrix.abi }}
+          path: |
+            build/android-${{ matrix.abi }}/_deps/*/*.so
+            build/android-${{ matrix.abi }}/*.so
 
   publish-pypi:
     name: publish to PyPI
@@ -205,7 +288,7 @@ jobs:
         (github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v'))
         && (github.event_name != 'workflow_dispatch' || !inputs.dry_run)
       }}
-    needs: [build-sdist, build-wheels]
+    needs: [build-sdist, build-wheels, build-pyodide, build-android]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -213,6 +296,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           pattern: dist-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: pyodide-wheel-*
           path: dist
           merge-multiple: true
       - name: Attach sdist and wheels to GitHub Release

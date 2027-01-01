@@ -85,6 +85,10 @@ typedef struct {
     PyObject *t_iostream;
     PyObject *t_asyncio_queue;
     PyObject *t_asyncio;
+    PyObject *t_sensor;
+    PyObject *t_cursor;
+    PyObject *t_storage;
+    PyObject *t_process;
     int mixer_initialized;
     int net_initialized;
     int ttf_initialized;
@@ -107,8 +111,14 @@ typedef struct {
  */
 #define PYSDL3_ERROR_BUFFER_SIZE 1024
 
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+/* Single-threaded WebAssembly (Pyodide without pthreads) has no locking. */
+#define PYSDL3_LOCK(st)   ((void)(st))
+#define PYSDL3_UNLOCK(st) ((void)(st))
+#else
 #define PYSDL3_LOCK(st)   PyThread_acquire_lock((st)->lock, WAIT_LOCK)
 #define PYSDL3_UNLOCK(st) PyThread_release_lock((st)->lock)
+#endif
 
 /* Module state accessors; return NULL with an exception set on failure. */
 ModuleState *pysdl3_state_from_module(PyObject *module);
@@ -168,6 +178,8 @@ TextureObject *pysdl3_texture_alloc(ModuleState *st);
 #define PYSDL3_ERR_VALUE 1
 SDL_Window *pysdl3_window_ptr(ModuleState *st, PyObject *obj, const char **errmsg, int *errkind);
 
+PyObject *pysdl3_event_from_sdl(ModuleState *st, const SDL_Event *ev);
+
 /* Per-subsystem registration functions; each stores heap types in the state. */
 int sdl_init_module(PyObject *m);
 int sdl_events_module(PyObject *m);
@@ -186,6 +198,17 @@ int sdl_gpu_module(PyObject *m);
 int sdl_shadercross_module(PyObject *m);
 int sdl_iostream_module(PyObject *m);
 int sdl_asyncio_module(PyObject *m);
+int sdl_sensor_module(PyObject *m);
+int sdl_app_module(PyObject *m);
+int sdl_mouse_module(PyObject *m);
+int sdl_touch_module(PyObject *m);
+int sdl_haptic_module(PyObject *m);
+int sdl_timer_module(PyObject *m);
+int sdl_system_module(PyObject *m);
+int sdl_ui_module(PyObject *m);
+int sdl_io_extra_module(PyObject *m);
+int sdl_media_gfx_module(PyObject *m);
+int sdl_lowlevel_module(PyObject *m);
 
 /*
  * Python version compatibility shims.

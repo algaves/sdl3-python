@@ -4,6 +4,27 @@ All notable changes to `sdl3-python` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2026a3] - Unreleased
+
+### Added
+- Pythonic **`sdl3.sensor`** bindings (`SensorType`, `SensorInfo`, `Sensor`, `get_ids`, `list_sensors`, `update`, `STANDARD_GRAVITY`, `EVENT_SENSOR_UPDATE`, `Event.data`) (#10).
+- Pythonic **`sdl3.app`** bindings for `SDL_App*` callbacks (`AppResult`, `run`, `App`) via `SDL_EnterAppMainCallbacks` (#11).
+- Complete Wave 1–5 Pythonic SDL3 3.4 subsystem bindings (#12–#31):
+  - Input: `sdl3.mouse`, `sdl3.touch` (with `SDL_pen` flags/axes), `sdl3.haptic`.
+  - System & UI: `sdl3.timer` (with `SDL_time`), `sdl3.system` (clipboard, hints, log, power, locale, cpuinfo, misc), `sdl3.ui` (messagebox, tray/dialog guards).
+  - I/O & Storage: `sdl3.properties`, `sdl3.filesystem`, `sdl3.storage`, `sdl3.process`.
+  - Media & Graphics: `sdl3.rect`, `sdl3.blendmode`, `sdl3.camera`, `sdl3.vulkan`, `sdl3.metal`, `sdl3.gl`.
+  - Low-level & Sync: `sdl3.guid`, `sdl3.hidapi`, `sdl3.loadso`, `sdl3.thread` (`Mutex`, `AtomicInt`, thread priority).
+- Experimental **Pyodide / WebAssembly** support targeting Python 3.10+ (`.github/workflows/pyodide.yml`, `examples/web/pyodide_demo.html` running fullscreen Pong, Emscripten Python >= 3.10 check in `CMakeLists.txt`, and single-threaded `PYSDL3_LOCK` guard in `src/native/common.h`) (#3).
+- `PYSDL3_SHARED_SDL` CMake option (default `OFF`) allowing SDL3 and satellite libraries to be built and installed as shared libraries inside `sdl3/` when desired (#9).
+- Windows wheel DLL audit step (`delvewheel show` and wheel `.dll`/`.pyd` listing) plus `pytest` smoke test execution in `.github/workflows/publish.yml` (#9).
+- Portable module-by-module smoke test suite (`tests/test_modules_smoke.py`) covering core, video, render, events, keyboard, audio, joystick/gamepad, `iostream`, `asyncio`, `image`, `ttf`, `mixer`, `net`, `gpu`, and optional `shadercross`.
+
+### Changed
+- Bumped package and Sphinx documentation version to `2026a3`.
+- Updated `docs/install.rst` to reference `scikit-build-core` (replacing stale `setuptools` wording), document `PYSDL3_SHARED_SDL`, and add Pyodide / WebAssembly build instructions.
+- Switched `.github/workflows/tests.yml` (Linux-only unit tests) to `pytest -v` for explicit per-module reporting.
+
 ## [2026a2] - 2026-12-31
 
 ### Added

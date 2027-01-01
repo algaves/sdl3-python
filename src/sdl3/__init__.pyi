@@ -4,13 +4,35 @@ import os
 from collections.abc import Iterator, Sequence
 from typing import Any, overload
 
+from . import app as app
 from . import asyncio as asyncio
+from . import blendmode as blendmode
+from . import camera as camera
+from . import filesystem as filesystem
+from . import gl as gl
 from . import gpu as gpu
+from . import guid as guid
+from . import haptic as haptic
+from . import hidapi as hidapi
 from . import image as image
+from . import loadso as loadso
+from . import metal as metal
 from . import mixer as mixer
+from . import mouse as mouse
 from . import net as net
+from . import process as process
+from . import properties as properties
+from . import rect as rect
+from . import sensor as sensor
 from . import shadercross as shadercross
+from . import storage as storage
+from . import system as system
+from . import thread as thread
+from . import timer as timer
+from . import touch as touch
 from . import ttf as ttf
+from . import ui as ui
+from . import vulkan as vulkan
 
 class SdlError(RuntimeError): ...
 
@@ -44,6 +66,7 @@ EVENT_JOYSTICK_ADDED: int
 EVENT_JOYSTICK_REMOVED: int
 EVENT_GAMEPAD_ADDED: int
 EVENT_GAMEPAD_REMOVED: int
+EVENT_SENSOR_UPDATE: int
 
 AUDIO_U8: int
 AUDIO_S8: int
@@ -97,6 +120,8 @@ class Event:
     def mod(self) -> int: ...
     @property
     def x(self) -> int: ...
+    @property
+    def data(self) -> tuple[float, ...]: ...
     @property
     def y(self) -> int: ...
     @property

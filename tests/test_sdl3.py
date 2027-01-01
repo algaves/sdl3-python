@@ -229,6 +229,17 @@ def test_satellites_exposed_via_submodules() -> None:
             ),
         ),
         ("gpu", ("Device", "Shader", "get_driver", "get_num_drivers")),
+        (
+            "sensor",
+            (
+                "Sensor",
+                "sensor_get_ids",
+                "sensor_update",
+                "SENSOR_ACCEL",
+                "STANDARD_GRAVITY",
+            ),
+        ),
+        ("app", ("app_run", "APP_CONTINUE", "APP_SUCCESS", "APP_FAILURE")),
     ):
         module = importlib.import_module(f"sdl3.{name}")
         assert getattr(sdl3, name) is module

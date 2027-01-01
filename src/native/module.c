@@ -17,7 +17,10 @@ static const char *const sdl3_satellite_names[] = {
 #if PYSDL3_HAS_NET
     "net",
 #endif
-    "gpu",         "asyncio",
+    "gpu",         "asyncio", "sensor", "app",       "mouse",      "touch",
+    "haptic",      "timer",   "system", "ui",        "properties", "filesystem",
+    "storage",     "process", "rect",   "blendmode", "camera",     "vulkan",
+    "metal",       "gl",      "guid",   "hidapi",    "loadso",     "thread",
 #if PYSDL3_HAS_SHADERCROSS
     "shadercross",
 #endif
@@ -25,65 +28,93 @@ static const char *const sdl3_satellite_names[] = {
 
 static const char *const sdl3_backing_names[] = {
 #if PYSDL3_HAS_IMAGE
-    "image_load",
-    "image_load_texture",
-    "image_save_png",
-    "_image_available",
+    "image_load", "image_load_texture", "image_save_png", "_image_available",
 #endif
 #if PYSDL3_HAS_TTF
-    "Font",
-    "TTF_STYLE_NORMAL",
-    "TTF_STYLE_BOLD",
-    "TTF_STYLE_ITALIC",
-    "TTF_STYLE_UNDERLINE",
-    "TTF_STYLE_STRIKETHROUGH",
-    "_ttf_available",
+    "Font", "TTF_STYLE_NORMAL", "TTF_STYLE_BOLD", "TTF_STYLE_ITALIC", "TTF_STYLE_UNDERLINE",
+    "TTF_STYLE_STRIKETHROUGH", "_ttf_available",
 #endif
 #if PYSDL3_HAS_MIXER
-    "Mixer",
-    "Audio",
-    "Track",
-    "_mixer_available",
+    "Mixer", "Audio", "Track", "_mixer_available",
 #endif
 #if PYSDL3_HAS_NET
-    "Address",
-    "Server",
-    "Stream",
-    "DatagramSocket",
-    "resolve_hostname",
-    "connect",
+    "Address", "Server", "Stream", "DatagramSocket", "resolve_hostname", "connect",
     "_net_available",
 #endif
-    "Device",
-    "Shader",
-    "get_num_drivers",
-    "get_driver",
-    "get_drivers",
-    "supports_shader_formats",
-    "GPU_SHADERFORMAT_SPIRV",
-    "GPU_SHADERFORMAT_DXBC",
-    "GPU_SHADERFORMAT_DXIL",
-    "GPU_SHADERFORMAT_MSL",
-    "GPU_SHADERFORMAT_METALLIB",
-    "GPUSHADERSTAGE_VERTEX",
-    "GPUSHADERSTAGE_FRAGMENT",
-    "_gpu_available",
-    "AsyncIOQueue",
-    "AsyncIO",
-    "asyncio_load_file",
-    "_asyncio_available",
+    "Device", "Shader", "get_num_drivers", "get_driver", "get_drivers", "supports_shader_formats",
+    "GPU_SHADERFORMAT_SPIRV", "GPU_SHADERFORMAT_DXBC", "GPU_SHADERFORMAT_DXIL",
+    "GPU_SHADERFORMAT_MSL", "GPU_SHADERFORMAT_METALLIB", "GPUSHADERSTAGE_VERTEX",
+    "GPUSHADERSTAGE_FRAGMENT", "_gpu_available", "AsyncIOQueue", "AsyncIO", "asyncio_load_file",
+    "_asyncio_available", "Sensor", "sensor_get_ids", "sensor_update", "SENSOR_INVALID",
+    "SENSOR_UNKNOWN", "SENSOR_ACCEL", "SENSOR_GYRO", "SENSOR_ACCEL_L", "SENSOR_GYRO_L",
+    "SENSOR_ACCEL_R", "SENSOR_GYRO_R", "STANDARD_GRAVITY", "_sensor_available", "app_run",
+    "APP_CONTINUE", "APP_SUCCESS", "APP_FAILURE", "_app_available",
+    /* Wave 1: mouse, touch, haptic */
+    "Cursor", "mouse_get_state", "mouse_get_global_state", "mouse_get_relative_state", "mouse_warp",
+    "mouse_warp_global", "mouse_show", "mouse_hide", "mouse_is_visible",
+    "mouse_create_system_cursor", "mouse_create_color_cursor", "MOUSE_BUTTON_LEFT",
+    "MOUSE_BUTTON_MIDDLE", "MOUSE_BUTTON_RIGHT", "MOUSE_BUTTON_X1", "MOUSE_BUTTON_X2",
+    "SYSTEM_CURSOR_DEFAULT", "SYSTEM_CURSOR_TEXT", "SYSTEM_CURSOR_WAIT", "SYSTEM_CURSOR_CROSSHAIR",
+    "SYSTEM_CURSOR_PROGRESS", "SYSTEM_CURSOR_NWSE_RESIZE", "SYSTEM_CURSOR_NESW_RESIZE",
+    "SYSTEM_CURSOR_EW_RESIZE", "SYSTEM_CURSOR_NS_RESIZE", "SYSTEM_CURSOR_MOVE",
+    "SYSTEM_CURSOR_NOT_ALLOWED", "SYSTEM_CURSOR_POINTER", "touch_get_devices", "touch_get_fingers",
+    "TOUCH_DEVICE_INVALID", "TOUCH_DEVICE_DIRECT", "TOUCH_DEVICE_INDIRECT_ABSOLUTE",
+    "TOUCH_DEVICE_INDIRECT_RELATIVE", "PEN_INPUT_DOWN", "PEN_INPUT_BUTTON_1", "PEN_INPUT_BUTTON_2",
+    "PEN_INPUT_BUTTON_3", "PEN_INPUT_BUTTON_4", "PEN_INPUT_BUTTON_5", "PEN_INPUT_ERASER_TIP",
+    "PEN_AXIS_PRESSURE", "PEN_AXIS_XTILT", "PEN_AXIS_YTILT", "PEN_AXIS_DISTANCE",
+    "PEN_AXIS_ROTATION", "PEN_AXIS_SLIDER", "PEN_AXIS_TANGENTIAL_PRESSURE", "Haptic",
+    "haptic_get_ids",
+    /* Wave 2: timer, system, ui */
+    "timer_ticks", "timer_ticks_ns", "timer_perf_counter", "timer_perf_frequency", "timer_delay",
+    "timer_delay_ns", "timer_delay_precise", "timer_now_ns", "sys_clipboard_get_text",
+    "sys_clipboard_set_text", "sys_clipboard_has_text", "sys_clipboard_clear", "sys_get_hint",
+    "sys_set_hint", "sys_reset_hint", "HINT_DEFAULT", "HINT_NORMAL", "HINT_OVERRIDE", "sys_log",
+    "sys_set_log_priority", "sys_get_log_priority", "sys_reset_log_priorities",
+    "LOG_PRIORITY_INVALID", "LOG_PRIORITY_TRACE", "LOG_PRIORITY_VERBOSE", "LOG_PRIORITY_DEBUG",
+    "LOG_PRIORITY_INFO", "LOG_PRIORITY_WARN", "LOG_PRIORITY_ERROR", "LOG_PRIORITY_CRITICAL",
+    "LOG_PRIORITY_COUNT", "LOG_CATEGORY_APPLICATION", "LOG_CATEGORY_ERROR", "LOG_CATEGORY_ASSERT",
+    "LOG_CATEGORY_SYSTEM", "LOG_CATEGORY_AUDIO", "LOG_CATEGORY_VIDEO", "LOG_CATEGORY_RENDER",
+    "LOG_CATEGORY_INPUT", "LOG_CATEGORY_TEST", "LOG_CATEGORY_CUSTOM", "sys_power_info",
+    "POWERSTATE_ERROR", "POWERSTATE_UNKNOWN", "POWERSTATE_ON_BATTERY", "POWERSTATE_NO_BATTERY",
+    "POWERSTATE_CHARGING", "POWERSTATE_CHARGED", "sys_locales", "sys_cpu_info", "sys_open_url",
+    "ui_message_box", "ui_tray_supported", "MESSAGEBOX_ERROR", "MESSAGEBOX_WARNING",
+    "MESSAGEBOX_INFORMATION", "MESSAGEBOX_BUTTONS_LEFT_TO_RIGHT",
+    "MESSAGEBOX_BUTTONS_RIGHT_TO_LEFT",
+    /* Wave 3: properties, filesystem, storage, process */
+    "NativeProperties", "NativeStorage", "NativeProcess", "fs_base_path", "fs_pref_path",
+    "fs_user_folder", "fs_copy_file", "fs_remove", "fs_rename", "fs_create_dir", "fs_list_dir",
+    "fs_stat", "storage_open_title", "storage_open_user", "storage_open_file", "process_create",
+    "PROPERTY_TYPE_INVALID", "PROPERTY_TYPE_POINTER", "PROPERTY_TYPE_STRING",
+    "PROPERTY_TYPE_NUMBER", "PROPERTY_TYPE_FLOAT", "PROPERTY_TYPE_BOOLEAN", "FOLDER_HOME",
+    "FOLDER_DESKTOP", "FOLDER_DOCUMENTS", "FOLDER_DOWNLOADS", "FOLDER_MUSIC", "FOLDER_PICTURES",
+    "FOLDER_PUBLICSHARE", "FOLDER_SAVEDGAMES", "FOLDER_SCREENSHOTS", "FOLDER_TEMPLATES",
+    "FOLDER_VIDEOS", "FOLDER_COUNT", "PATHTYPE_NONE", "PATHTYPE_FILE", "PATHTYPE_DIRECTORY",
+    "PATHTYPE_OTHER",
+    /* Wave 4: blendmode, camera, vulkan, metal, gl */
+    "NativeCamera", "NativeGLContext", "blend_compose", "camera_get_ids", "vk_load_library",
+    "vk_unload_library", "vk_get_instance_extensions", "vk_get_proc_addr", "metal_supported",
+    "gl_set_attribute", "gl_get_attribute", "gl_get_proc_address", "gl_extension_supported",
+    "gl_get_swap_interval", "gl_set_swap_interval", "gl_reset_attributes", "BLENDMODE_NONE",
+    "BLENDMODE_BLEND", "BLENDMODE_BLEND_PREMULTIPLIED", "BLENDMODE_ADD",
+    "BLENDMODE_ADD_PREMULTIPLIED", "BLENDMODE_MOD", "BLENDMODE_MUL", "BLENDMODE_INVALID",
+    "BLENDOP_ADD", "BLENDOP_SUBTRACT", "BLENDOP_REV_SUBTRACT", "BLENDOP_MINIMUM", "BLENDOP_MAXIMUM",
+    "BLENDFACTOR_ZERO", "BLENDFACTOR_ONE", "BLENDFACTOR_SRC_COLOR",
+    "BLENDFACTOR_ONE_MINUS_SRC_COLOR", "BLENDFACTOR_SRC_ALPHA", "BLENDFACTOR_ONE_MINUS_SRC_ALPHA",
+    "BLENDFACTOR_DST_COLOR", "BLENDFACTOR_ONE_MINUS_DST_COLOR", "BLENDFACTOR_DST_ALPHA",
+    "BLENDFACTOR_ONE_MINUS_DST_ALPHA", "CAMERA_POSITION_UNKNOWN", "CAMERA_POSITION_FRONT_FACING",
+    "CAMERA_POSITION_BACK_FACING", "GL_RED_SIZE", "GL_GREEN_SIZE", "GL_BLUE_SIZE", "GL_ALPHA_SIZE",
+    "GL_DEPTH_SIZE", "GL_STENCIL_SIZE", "GL_DOUBLEBUFFER", "GL_CONTEXT_MAJOR_VERSION",
+    "GL_CONTEXT_MINOR_VERSION", "GL_CONTEXT_PROFILE_MASK", "_media_gfx_available",
+    /* Wave 5: guid, hidapi, loadso, thread */
+    "guid_to_string", "guid_from_string", "hid_init", "hid_exit", "hid_enumerate",
+    "NativeHidDevice", "NativeSharedObject", "thread_current_id", "thread_set_priority",
+    "THREAD_PRIORITY_LOW", "THREAD_PRIORITY_NORMAL", "THREAD_PRIORITY_HIGH",
+    "THREAD_PRIORITY_TIME_CRITICAL", "NativeMutex", "NativeAtomicInt",
 #if PYSDL3_HAS_SHADERCROSS
-    "get_hlsl_shader_formats",
-    "get_spirv_shader_formats",
-    "compile_spirv_from_hlsl",
-    "compile_dxbc_from_spirv",
-    "compile_dxil_from_spirv",
-    "transpile_msl_from_spirv",
-    "reflect_graphics_spirv",
-    "SHADERCROSS_SHADERSTAGE_VERTEX",
-    "SHADERCROSS_SHADERSTAGE_FRAGMENT",
-    "SHADERCROSS_SHADERSTAGE_COMPUTE",
-    "_shadercross_available",
+    "get_hlsl_shader_formats", "get_spirv_shader_formats", "compile_spirv_from_hlsl",
+    "compile_dxbc_from_spirv", "compile_dxil_from_spirv", "transpile_msl_from_spirv",
+    "reflect_graphics_spirv", "SHADERCROSS_SHADERSTAGE_VERTEX", "SHADERCROSS_SHADERSTAGE_FRAGMENT",
+    "SHADERCROSS_SHADERSTAGE_COMPUTE", "_shadercross_available",
 #endif
     NULL};
 
@@ -209,8 +240,11 @@ sdl3_exec(PyObject *m)
         sdl_keyboard_module(m) < 0 || sdl_keycodes_module(m) < 0 || sdl_surface_module(m) < 0 ||
         sdl_image_module(m) < 0 || sdl_ttf_module(m) < 0 || sdl_mixer_module(m) < 0 ||
         sdl_net_module(m) < 0 || sdl_gpu_module(m) < 0 || sdl_shadercross_module(m) < 0 ||
-        sdl_iostream_module(m) < 0 || sdl_asyncio_module(m) < 0 ||
-        PyModule_AddFunctions(m, sdl3_methods) < 0) {
+        sdl_iostream_module(m) < 0 || sdl_asyncio_module(m) < 0 || sdl_sensor_module(m) < 0 ||
+        sdl_app_module(m) < 0 || sdl_mouse_module(m) < 0 || sdl_touch_module(m) < 0 ||
+        sdl_haptic_module(m) < 0 || sdl_timer_module(m) < 0 || sdl_system_module(m) < 0 ||
+        sdl_ui_module(m) < 0 || sdl_io_extra_module(m) < 0 || sdl_media_gfx_module(m) < 0 ||
+        sdl_lowlevel_module(m) < 0 || PyModule_AddFunctions(m, sdl3_methods) < 0) {
         return -1;
     }
     if (sdl3_import_satellites(m) < 0 || sdl3_set_all(m) < 0) {
@@ -250,6 +284,10 @@ sdl3_clear(PyObject *m)
     Py_CLEAR(st->t_iostream);
     Py_CLEAR(st->t_asyncio_queue);
     Py_CLEAR(st->t_asyncio);
+    Py_CLEAR(st->t_sensor);
+    Py_CLEAR(st->t_cursor);
+    Py_CLEAR(st->t_storage);
+    Py_CLEAR(st->t_process);
     return 0;
 }
 

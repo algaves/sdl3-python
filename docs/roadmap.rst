@@ -81,20 +81,20 @@ Planned
 2. New SDL3 3.4 subsystems
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-* **Input**: ``SDL_mouse.h``, ``SDL_touch.h``, ``SDL_pen.h``,
-  ``SDL_sensor.h``, ``SDL_haptic.h``.
-* **System & utilities**: ``SDL_timer.h``, ``SDL_time.h``,
-  ``SDL_clipboard.h``, ``SDL_dialog.h``, ``SDL_messagebox.h``,
-  ``SDL_tray.h``, ``SDL_power.h``, ``SDL_locale.h``, ``SDL_cpuinfo.h``,
-  ``SDL_log.h``, ``SDL_hints.h``, ``SDL_misc.h``.
-* **I/O & storage**: ``SDL_filesystem.h``, ``SDL_storage.h``,
-  ``SDL_iostream.h``, ``SDL_asyncio.h``, ``SDL_process.h``,
-  ``SDL_properties.h``.
-* **Media & graphics**: ``SDL_camera.h``, ``SDL_blendmode.h``, ``SDL_rect.h``,
-  ``SDL_vulkan.h``, ``SDL_metal.h``, ``SDL_opengl.h`` / ``SDL_egl.h``.
-* **Low-level** (evaluate on demand): ``SDL_hidapi.h``, ``SDL_guid.h``,
-  ``SDL_loadso.h``, ``SDL_system.h``, ``SDL_thread.h`` / ``SDL_mutex.h`` /
-  ``SDL_atomic.h``.
+All planned SDL3 3.4 subsystems have initial Pythonic bindings in ``v2026a3``:
+
+* **Input**: ``sdl3.mouse``, ``sdl3.touch`` (including ``SDL_pen`` constants),
+  ``sdl3.sensor``, ``sdl3.haptic``.
+* **System & utilities**: ``sdl3.timer`` (including ``SDL_time``),
+  ``sdl3.system`` (clipboard, hints, log, power, locale, cpuinfo, misc),
+  ``sdl3.ui`` (messagebox, tray/dialog guards), ``sdl3.app`` (``SDL_App*``
+  callbacks).
+* **I/O & storage**: ``sdl3.IOStream``, ``sdl3.asyncio``, ``sdl3.properties``,
+  ``sdl3.filesystem``, ``sdl3.storage``, ``sdl3.process``.
+* **Media & graphics**: ``sdl3.rect``, ``sdl3.blendmode``, ``sdl3.camera``,
+  ``sdl3.vulkan``, ``sdl3.metal`` (macOS/iOS), ``sdl3.gl``.
+* **Low-level**: ``sdl3.guid``, ``sdl3.hidapi``, ``sdl3.loadso``,
+  ``sdl3.thread`` (``Mutex``, ``AtomicInt``, thread priority).
 
 3. Satellite codecs & extensions
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
