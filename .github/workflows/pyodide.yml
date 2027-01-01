@@ -1,0 +1,63 @@
+# Experimental Pyodide / WebAssembly (Python 3.10+) build check.
+name: pyodide
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "CMakeLists.txt"
+      - "pyproject.toml"
+      - "src/**"
+      - ".github/workflows/pyodide.yml"
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GIT_DEFAULT_HASH: sha256
+
+jobs:
+  build-wasm32:
+    name: pyodide wasm32 (py3.12+)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install pyodide-build and cmake
+        run: python -m pip install --upgrade pip pyodide-build cmake ninja
+
+      - name: Install matching Emscripten SDK
+        run: |
+          PYODIDE_EMSCRIPTEN_VERSION=$(pyodide config get emscripten_version)
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install "$PYODIDE_EMSCRIPTEN_VERSION"
+          "$RUNNER_TEMP/emsdk/emsdk" activate "$PYODIDE_EMSCRIPTEN_VERSION"
+          echo "EMSDK=$RUNNER_TEMP/emsdk" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/emsdk" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/emsdk/upstream/emscripten" >> "$GITHUB_PATH"
+
+      - name: Build Pyodide wheel (core + safe Emscripten defaults)
+        env:
+          CMAKE_ARGS: "-DPYSDL3_WITH_TTF=OFF -DPYSDL3_WITH_NET=OFF -DPYSDL3_WITH_SHADERCROSS=OFF"
+        run: pyodide build --outdir dist .
+
+      - name: Inspect produced WASM wheel
+        run: |
+          ls -la dist/
+          python -c "import glob, zipfile; w = glob.glob('dist/*.whl')[0]; z = zipfile.ZipFile(w); print('\n'.join(z.namelist()))"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-wheel-pyodide-wasm32
+          path: dist/*.whl

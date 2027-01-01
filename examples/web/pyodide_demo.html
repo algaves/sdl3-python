@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>sdl3-python Pong (Pyodide / WebAssembly)</title>
+</head>
+<body>
+  <p id="status">Loading Pyodide...</p>
+  <button id="fs" type="button">Fullscreen</button>
+  <p>Controls: W / S move paddle (also Up / Down arrows), Space serve / pause / restart, R reset.</p>
+  <canvas id="canvas" width="800" height="600" tabindex="0"></canvas>
+
+  <script src="https://cdn.jsdelivr.net/pyodide/v0.27.5/full/pyodide.js"></script>
+  <script>
+    const canvas = document.getElementById("canvas");
+    const status = document.getElementById("status");
+    const fsBtn = document.getElementById("fs");
+
+    function fitCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = Math.max(240, window.innerHeight - 100);
+    }
+
+    fitCanvas();
+    window.addEventListener("resize", fitCanvas);
+
+    fsBtn.addEventListener("click", () => {
+      if (canvas.requestFullscreen) {
+        canvas.requestFullscreen();
+      }
+      canvas.focus();
+    });
+
+    canvas.addEventListener("click", () => canvas.focus());
+
+    // Mirror browser keyboard events so input works reliably in Pyodide/WASM
+    // even when Emscripten's canvas listener misses focus.
+    const heldKeys = new Set();
+    const pressedQueue = [];
+    window.addEventListener("keydown", (e) => {
+      const k = e.key.toLowerCase();
+      if (["w", "s", "r", " ", "arrowup", "arrowdown", "escape"].includes(k)) {
+        e.preventDefault();
+      }
+      if (!heldKeys.has(k)) {
+        pressedQueue.push(k);
+      }
+      heldKeys.add(k);
+    });
+    window.addEventListener("keyup", (e) => {
+      heldKeys.delete(e.key.toLowerCase());
+    });
+    window.addEventListener("blur", () => heldKeys.clear());
+    globalThis.__pongHeld = heldKeys;
+    globalThis.__pongPressed = pressedQueue;
+
+    async function main() {
+      const pyodide = await loadPyodide();
+      pyodide._module.canvas = canvas;
+      canvas.focus();
+      status.textContent = "Loading sdl3-python wheel...";
+
+      const wheelUrl = new URL(
+        "./sdl3_python-2026a3-cp312-cp312-pyemscripten_2024_0_wasm32.whl",
+        window.location.href,
+      ).href;
+      await pyodide.loadPackage(wheelUrl);
+
+      status.textContent = "Running Pong (SDL3 WebAssembly)...";
+      await pyodide.runPythonAsync(`
+import asyncio
+import math
+import struct
+import time
+
+import js
+import sdl3
+
+TARGET_SCORE = 7
+FIELD_W, FIELD_H = 800.0, 600.0
+PADDLE_W, PADDLE_H = 14.0, 90.0
+PADDLE_MARGIN = 24.0
+BALL_SIZE = 14.0
+PADDLE_SPEED = 420.0
+BALL_START_SPEED = 340.0
+BALL_RAMP = 26.0
+BALL_MAX_SPEED = 780.0
+AI_MAX_SPEED = 330.0
+AI_DEADZONE = 6.0
+MAX_HIT_ANGLE = math.radians(60.0)
+SERVE_DELAY = 0.6
+PHYSICS_STEP = 1.0 / 120.0
+
+COLOR_BG = (10, 12, 20)
+COLOR_FG = (235, 235, 235)
+COLOR_DIM = (70, 78, 95)
+
+DIGITS = {
+    "0": ("111", "101", "101", "101", "111"),
+    "1": ("010", "110", "010", "010", "111"),
+    "2": ("111", "001", "111", "100", "111"),
+    "3": ("111", "001", "111", "001", "111"),
+    "4": ("101", "101", "111", "001", "001"),
+    "5": ("111", "100", "111", "001", "111"),
+    "6": ("111", "100", "111", "101", "111"),
+    "7": ("111", "001", "001", "001", "001"),
+    "8": ("111", "101", "111", "101", "111"),
+    "9": ("111", "101", "111", "001", "111"),
+}
+
+class Beeper:
+    def __init__(self):
+        self.device = None
+        try:
+            self.device = sdl3.AudioDevice(freq=44100, format=sdl3.AUDIO_S16SYS, channels=2)
+        except (sdl3.SdlError, ValueError):
+            self.device = None
+
+    def beep(self, freq, seconds=0.07, volume=0.35):
+        if self.device is None:
+            return
+        rate = self.device.frequency
+        frames = int(rate * seconds)
+        chunk = bytearray()
+        for i in range(frames):
+            fade = 1.0 - 0.35 * (i / max(1, frames - 1))
+            value = int(volume * fade * math.sin(2.0 * math.pi * freq * i / rate) * 32767.0)
+            chunk += struct.pack("<hh", value, value)
+        try:
+            self.device.queue(bytes(chunk))
+        except ValueError:
+            self.device = None
+
+    def close(self):
+        if self.device is not None:
+            self.device.close()
+            self.device = None
+
+class GameState:
+    def __init__(self):
+        self.ball_x = FIELD_W / 2 - BALL_SIZE / 2
+        self.ball_y = FIELD_H / 2 - BALL_SIZE / 2
+        self.ball_vx = 0.0
+        self.ball_vy = 0.0
+        self.left_y = FIELD_H / 2 - PADDLE_H / 2
+        self.right_y = FIELD_H / 2 - PADDLE_H / 2
+        self.score_left = 0
+        self.score_right = 0
+        self.serving = True
+        self.serve_timer = 0.0
+        self.serve_dir = 1.0
+        self.paused = False
+        self.game_over = False
+        self.winner = 0
+        self.speed = BALL_START_SPEED
+
+def start_serve(state, serve_dir):
+    state.ball_x = FIELD_W / 2 - BALL_SIZE / 2
+    state.ball_y = FIELD_H / 2 - BALL_SIZE / 2
+    state.ball_vx = 0.0
+    state.ball_vy = 0.0
+    state.serving = True
+    state.serve_timer = SERVE_DELAY
+    state.serve_dir = serve_dir
+    state.speed = BALL_START_SPEED
+
+def reset_match(state):
+    state.score_left = 0
+    state.score_right = 0
+    state.game_over = False
+    state.winner = 0
+    state.paused = False
+    start_serve(state, -1.0)
+
+def launch_ball_toward(state, direction):
+    state.serve_dir = direction
+    angle = (2.0 * ((state.ball_y + BALL_SIZE / 2) / FIELD_H) - 1.0) * math.radians(30.0)
+    state.ball_vx = state.speed * math.cos(angle) * direction
+    state.ball_vy = state.speed * math.sin(angle)
+    state.serving = False
+
+def hit_paddle(state, paddle_edge_x, paddle_y, direction):
+    state.speed = min(state.speed + BALL_RAMP, BALL_MAX_SPEED)
+    offset = ((state.ball_y + BALL_SIZE / 2) - (paddle_y + PADDLE_H / 2)) / (PADDLE_H / 2)
+    offset = max(-1.0, min(offset, 1.0))
+    angle = offset * MAX_HIT_ANGLE
+    state.ball_vx = state.speed * math.cos(angle) * direction
+    state.ball_vy = state.speed * math.sin(angle)
+    state.ball_x = paddle_edge_x + 1.0 if direction > 0.0 else paddle_edge_x - BALL_SIZE - 1.0
+
+def after_point(state, beeper, serve_dir):
+    beeper.beep(180.0, seconds=0.16)
+    if state.score_left >= TARGET_SCORE or state.score_right >= TARGET_SCORE:
+        state.game_over = True
+        state.winner = 1 if state.score_left >= TARGET_SCORE else 2
+        return
+    start_serve(state, serve_dir)
+
+def step_physics(state, dt, beeper):
+    if state.paused or state.game_over:
+        return
+    if state.serving:
+        state.serve_timer -= dt
+        if state.serve_timer <= 0.0:
+            launch_ball_toward(state, state.serve_dir)
+        return
+    state.ball_x += state.ball_vx * dt
+    state.ball_y += state.ball_vy * dt
+    if state.ball_y <= 0.0:
+        state.ball_y = 0.0
+        state.ball_vy = abs(state.ball_vy)
+        beeper.beep(330.0)
+    elif state.ball_y >= FIELD_H - BALL_SIZE:
+        state.ball_y = FIELD_H - BALL_SIZE
+        state.ball_vy = -abs(state.ball_vy)
+        beeper.beep(330.0)
+
+    ball_top = state.ball_y
+    ball_bottom = state.ball_y + BALL_SIZE
+    left_x = PADDLE_MARGIN
+    if state.ball_vx < 0.0 and state.ball_x <= left_x + PADDLE_W and ball_bottom >= state.left_y and ball_top <= state.left_y + PADDLE_H:
+        hit_paddle(state, left_x + PADDLE_W, state.left_y, 1.0)
+        beeper.beep(620.0)
+
+    right_x = FIELD_W - PADDLE_MARGIN - PADDLE_W
+    if state.ball_vx > 0.0 and state.ball_x + BALL_SIZE >= right_x and ball_bottom >= state.right_y and ball_top <= state.right_y + PADDLE_H:
+        hit_paddle(state, right_x, state.right_y, -1.0)
+        beeper.beep(620.0)
+
+    if state.ball_x + BALL_SIZE < 0.0:
+        state.score_right += 1
+        after_point(state, beeper, 1.0)
+    elif state.ball_x > FIELD_W:
+        state.score_left += 1
+        after_point(state, beeper, -1.0)
+
+def move_paddles(state, held, dt):
+    left_up = sdl3.K_W in held or "w" in held or "arrowup" in held
+    left_down = sdl3.K_S in held or "s" in held or "arrowdown" in held
+    if left_up != left_down:
+        state.left_y += -PADDLE_SPEED * dt if left_up else PADDLE_SPEED * dt
+        state.left_y = max(0.0, min(state.left_y, FIELD_H - PADDLE_H))
+    target = state.ball_y + BALL_SIZE / 2 - PADDLE_H / 2
+    if abs(target - state.right_y) > AI_DEADZONE:
+        step = AI_MAX_SPEED * dt
+        state.right_y += max(-step, min(step, target - state.right_y))
+    state.right_y = max(0.0, min(state.right_y, FIELD_H - PADDLE_H))
+
+def draw_score(renderer, state, sx, sy):
+    size, gap = 12.0, 4.0
+    for score, offset in ((state.score_left, -1.0), (state.score_right, 1.0)):
+        text = str(score)
+        width = len(text) * (size + gap) - gap
+        x = FIELD_W / 2 + offset * 70.0 - (width if offset > 0 else 0.0)
+        for index, digit in enumerate(text):
+            for row_index, row in enumerate(DIGITS[digit]):
+                for col_index, cell in enumerate(row):
+                    if cell == "1":
+                        renderer.fill_rect((x + index * (size + gap) + col_index * size) * sx, (36.0 + row_index * size) * sy, size * sx, size * sy)
+
+def render(renderer, state, sx, sy):
+    renderer.draw_color = COLOR_BG
+    renderer.clear()
+    renderer.draw_color = COLOR_DIM
+    y = 0.0
+    while y < FIELD_H:
+        renderer.fill_rect((FIELD_W / 2 - 2.5) * sx, y * sy, 5.0 * sx, min(18.0, FIELD_H - y) * sy)
+        y += 32.0
+    renderer.draw_color = COLOR_FG
+    renderer.fill_rect(PADDLE_MARGIN * sx, state.left_y * sy, PADDLE_W * sx, PADDLE_H * sy)
+    renderer.fill_rect((FIELD_W - PADDLE_MARGIN - PADDLE_W) * sx, state.right_y * sy, PADDLE_W * sx, PADDLE_H * sy)
+    if not state.serving and not state.paused:
+        renderer.fill_rect(state.ball_x * sx, state.ball_y * sy, BALL_SIZE * sx, BALL_SIZE * sy)
+    draw_score(renderer, state, sx, sy)
+    if state.game_over or state.paused:
+        renderer.draw_color = COLOR_DIM
+        renderer.fill_rect(0.0, (FIELD_H / 2 - 32.0) * sy, FIELD_W * sx, 64.0 * sy)
+    renderer.present()
+
+async def run_pong():
+    sdl3.init(sdl3.INIT_VIDEO | sdl3.INIT_EVENTS)
+    try:
+        sdl3.init_subsystem(sdl3.INIT_AUDIO)
+    except sdl3.SdlError:
+        pass
+    beeper = Beeper()
+    window = sdl3.Window("sdl3-python Pong", int(FIELD_W), int(FIELD_H), sdl3.WINDOW_FULLSCREEN | sdl3.WINDOW_RESIZABLE)
+    renderer = sdl3.Renderer(window)
+    state = GameState()
+    reset_match(state)
+    previous = time.perf_counter()
+    accumulator = 0.0
+    running = True
+    try:
+        while running:
+            for event in sdl3.poll_events():
+                if event.type == sdl3.EVENT_QUIT:
+                    running = False
+                elif event.type == sdl3.EVENT_KEY_DOWN:
+                    if event.key == sdl3.K_ESCAPE:
+                        running = False
+                    elif event.key == sdl3.K_SPACE:
+                        if state.game_over:
+                            reset_match(state)
+                        elif state.serving:
+                            launch_ball_toward(state, state.serve_dir)
+                        else:
+                            state.paused = not state.paused
+                    elif event.key == sdl3.K_R:
+                        reset_match(state)
+            while len(js.globalThis.__pongPressed) > 0:
+                k = str(js.globalThis.__pongPressed.shift())
+                if k == "escape":
+                    running = False
+                elif k == " ":
+                    if state.game_over:
+                        reset_match(state)
+                    elif state.serving:
+                        launch_ball_toward(state, state.serve_dir)
+                    else:
+                        state.paused = not state.paused
+                elif k == "r":
+                    reset_match(state)
+            now = time.perf_counter()
+            dt = min(now - previous, 0.05)
+            previous = now
+            held = set(sdl3.get_keyboard_state())
+            for k in js.globalThis.__pongHeld.values():
+                held.add(str(k))
+            move_paddles(state, frozenset(held), dt)
+            accumulator += dt
+            while accumulator >= PHYSICS_STEP:
+                step_physics(state, PHYSICS_STEP, beeper)
+                accumulator -= PHYSICS_STEP
+            w, h = window.size
+            render(renderer, state, w / FIELD_W, h / FIELD_H)
+            await asyncio.sleep(1 / 60)
+    finally:
+        renderer.close()
+        window.close()
+        beeper.close()
+        sdl3.quit()
+
+asyncio.create_task(run_pong())
+`);
+    }
+
+    main().catch((err) => {
+      status.textContent = "Error: " + err;
+      console.error(err);
+    });
+  </script>
+</body>
+</html>
