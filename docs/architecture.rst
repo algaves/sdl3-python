@@ -16,15 +16,21 @@ wrapper and surfaces the wrapper's clear ``ImportError``.
 Native sources live in ``src/native/``:
 
 * ``common.c`` — shared helpers and error translation
-* ``init.c`` — ``init``, ``quit``, ``get_version``, ``get_platform``
-* ``events.c`` — ``Event`` and event queue functions
-* ``video.c`` — ``Window``
-* ``render.c`` — ``Renderer``, texture drawing helpers
+* ``error.c`` — ``SdlMemoryError``, ``set_error``, ``clear_error``,
+  ``check_error``, ``error_scope``, ``SdlError.from_sdl``
+* ``init.c`` — ``init``, ``quit``, ``get_version``, ``get_platform``,
+  ``get_error``
+* ``events.c`` — ``Event`` and event queue/filter/watcher functions
+* ``video.c`` — ``Window``, ``DisplayMode``, display enumeration
+* ``render.c`` — ``Renderer``, blend/clip/viewport/logical presentation,
+  texture creation, and geometry drawing
 * ``surface.c`` — ``Surface`` and ``Texture`` wrapper types
-* ``audio.c`` — ``AudioDevice``
-* ``joystick.c`` — ``Joystick``, ``Gamepad``, ``get_joysticks``, ``get_gamepads``
-* ``keyboard.c`` — ``get_keyboard_state``
-* ``keycodes.c`` — the ``K_*`` key code constants
+* ``audio.c`` — ``AudioDevice``, ``AudioStream``, device discovery and capture
+* ``joystick.c`` — ``Joystick``, ``Gamepad``, rumble/LED/hats/balls, GUID,
+  and gamepad mappings
+* ``keyboard.c`` — ``get_keyboard_state``, modifier state, name conversions,
+  and text input helpers
+* ``keycodes.c`` — the ``K_*``, ``SCANCODE_*``, and ``KMOD_*`` constants
 * ``iostream.c`` — ``IOStream`` (synchronous file-like wrapper over ``SDL_IOStream``)
 * ``asyncio.c`` — ``sdl3.asyncio`` native backing (``AsyncIO``, ``AsyncIOQueue``,
   ``load_file``)
@@ -33,7 +39,8 @@ Native sources live in ``src/native/``:
 * ``mixer.c`` — ``sdl3.mixer`` (``Mixer``, ``Audio``, ``Track``, SDL3_mixer)
 * ``net.c`` — ``sdl3.net`` (``Address``, ``Stream``, ``Server``,
   ``DatagramSocket``, SDL3_net)
-* ``gpu.c`` — ``sdl3.gpu`` (``Device``, ``Shader``, SDL_gpu)
+* ``gpu.c`` — ``sdl3.gpu`` (``Device``, ``CommandBuffer``, passes and resources,
+  SDL_gpu)
 * ``shadercross.c`` — optional ``sdl3.shadercross`` bindings
 * ``module.c`` — module definition and type registration
 
@@ -51,7 +58,11 @@ Errors
 ------
 
 Every failing SDL3 call is translated into :class:`sdl3.SdlError` using the
-message from ``SDL_GetError()``.
+message from ``SDL_GetError()``. An out-of-memory error raises
+:class:`sdl3.SdlMemoryError`, which is also a :class:`MemoryError`. The SDL
+error is cleared before a call that can fail, so a message never comes from an
+earlier operation. The helpers in ``src/native/error.c`` take no module lock
+because the SDL error is per thread.
 
 Typing
 ------
