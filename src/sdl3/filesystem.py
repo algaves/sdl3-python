@@ -6,6 +6,7 @@ import os
 from dataclasses import dataclass
 from enum import IntEnum
 from pathlib import Path
+from typing import TYPE_CHECKING, Union
 
 from . import (
     FOLDER_COUNT,
@@ -35,7 +36,8 @@ from . import (
     fs_user_folder,
 )
 
-PathLikeStr = os.PathLike[str] | str
+if TYPE_CHECKING:
+    PathLikeStr = Union[os.PathLike[str], str]
 
 
 class Folder(IntEnum):

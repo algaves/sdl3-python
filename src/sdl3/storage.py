@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Union
 
 from . import NativeStorage, storage_open_file, storage_open_title, storage_open_user
 
 if TYPE_CHECKING:
     from types import TracebackType
 
-PathLikeStr = os.PathLike[str] | str
+    PathLikeStr = Union[os.PathLike[str], str]
 
 
 class Storage:

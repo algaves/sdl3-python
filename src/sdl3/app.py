@@ -8,9 +8,6 @@ from typing import TYPE_CHECKING, Callable, Sequence
 
 from . import APP_CONTINUE, APP_FAILURE, APP_SUCCESS, app_run
 
-if TYPE_CHECKING:
-    from . import Event
-
 
 class AppResult(IntEnum):
     """Return status for SDL_App* callbacks."""
@@ -20,10 +17,13 @@ class AppResult(IntEnum):
     FAILURE = APP_FAILURE
 
 
-InitCallback = Callable[[list[str]], AppResult]
-IterateCallback = Callable[[], AppResult]
-EventCallback = Callable[["Event"], AppResult]
-QuitCallback = Callable[[AppResult], None]
+if TYPE_CHECKING:
+    from . import Event
+
+    InitCallback = Callable[[list[str]], AppResult]
+    IterateCallback = Callable[[], AppResult]
+    EventCallback = Callable[[Event], AppResult]
+    QuitCallback = Callable[[AppResult], None]
 
 
 def run(
