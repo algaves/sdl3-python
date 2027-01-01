@@ -676,14 +676,15 @@ gpu_get_drivers(PyObject *module, PyObject *Py_UNUSED(ignored))
     if (!st) {
         return NULL;
     }
-    char stack_names[16][64];
-    char (*names)[64] = stack_names;
+    typedef char GpuDriverName[64];
+    GpuDriverName stack_names[16];
+    GpuDriverName *names = stack_names;
     int n = 0;
     PYSDL3_LOCK(st);
     n = SDL_GetNumGPUDrivers();
     if (n > 0) {
         if (n > 16) {
-            names = (char (*)[64])SDL_calloc((size_t)n, sizeof(*names));
+            names = (GpuDriverName *)SDL_calloc((size_t)n, sizeof(*names));
         }
         if (names) {
             for (int i = 0; i < n; i++) {

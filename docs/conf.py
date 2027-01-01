@@ -9,8 +9,10 @@ from pathlib import Path
 # module, so tell autodoc to import the real extension.
 os.environ.setdefault("SPHINX_AUTODOC_IGNORE_NATIVE_MODULE_TYPE_STUBS", "1")
 
-# Make the in-tree package importable so autodoc can introspect sdl3.
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+# Fall back to the in-tree package when sdl3 is not installed in the active
+# environment; appending prevents shadowing an installed wheel with an
+# empty-of-extensions namespace directory.
+sys.path.append(str(Path(__file__).resolve().parent.parent / "src"))
 
 project = "sdl3-python"
 release = "2026a2"
