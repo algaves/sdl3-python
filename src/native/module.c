@@ -17,8 +17,7 @@ static const char *const sdl3_satellite_names[] = {
 #if PYSDL3_HAS_NET
     "net",
 #endif
-    "gpu",
-    "asyncio",
+    "gpu",         "asyncio",
 #if PYSDL3_HAS_SHADERCROSS
     "shadercross",
 #endif
@@ -146,7 +145,7 @@ sdl3_set_all(PyObject *m)
     return 0;
 }
 
-static const char *const sdl3_public_submodules[] = {"image", "ttf",         "mixer", "net",
+static const char *const sdl3_public_submodules[] = {"image", "ttf",         "mixer",   "net",
                                                      "gpu",   "shadercross", "asyncio", NULL};
 
 static PyObject *

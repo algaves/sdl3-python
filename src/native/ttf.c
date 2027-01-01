@@ -429,9 +429,8 @@ Font_repr(PyObject *self_obj)
 }
 
 static PyType_Slot Font_slots[] = {
-    {Py_tp_doc,
-     (void *)"Font(path: str | os.PathLike[str], size: float = 24.0)\n\n"
-             "An SDL3_ttf font. Supports the context manager protocol."},
+    {Py_tp_doc, (void *)"Font(path: str | os.PathLike[str], size: float = 24.0)\n\n"
+                        "An SDL3_ttf font. Supports the context manager protocol."},
     {Py_tp_new, Font_new},
     {Py_tp_init, Font_init},
     {Py_tp_dealloc, Font_dealloc},

@@ -131,6 +131,7 @@ files = ["src/sdl3"]
 minimum-version = "0.10"
 cmake.build-type = "Release"
 wheel.packages = ["src/sdl3"]
+editable.mode = "inplace"
 
 [tool.scikit-build.sdist]
 exclude = [

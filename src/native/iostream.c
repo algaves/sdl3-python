@@ -60,8 +60,7 @@ iostream_release_detached(SDL_IOStream *io, PyObject *backing, Py_buffer *view, 
 {
     bool ok = true;
     if (io) {
-        Py_BEGIN_ALLOW_THREADS
-        ok = SDL_CloseIO(io);
+        Py_BEGIN_ALLOW_THREADS ok = SDL_CloseIO(io);
         if (!ok && errbuf && errbuf_size > 0) {
             pysdl3_capture_error(errbuf, errbuf_size);
         }
@@ -144,9 +143,8 @@ iostream_state_from_class(PyTypeObject *cls)
 #endif
 }
 
-PyDoc_STRVAR(IOStream_from_file_doc,
-             "from_file(path, mode='rb') -> IOStream\n\n"
-             "Open a file as a synchronous SDL3 IOStream.");
+PyDoc_STRVAR(IOStream_from_file_doc, "from_file(path, mode='rb') -> IOStream\n\n"
+                                     "Open a file as a synchronous SDL3 IOStream.");
 
 static PyObject *
 IOStream_from_file(PyTypeObject *cls, PyObject *args, PyObject *kwds)
@@ -176,14 +174,13 @@ IOStream_from_file(PyTypeObject *cls, PyObject *args, PyObject *kwds)
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     errbuf[0] = '\0';
 
-    Py_BEGIN_ALLOW_THREADS
-    io = SDL_IOFromFile(path, mode);
+    Py_BEGIN_ALLOW_THREADS io = SDL_IOFromFile(path, mode);
     if (!io) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
     }
     Py_END_ALLOW_THREADS
 
-    Py_DECREF(path_bytes);
+        Py_DECREF(path_bytes);
 
     if (!io) {
         return pysdl3_raise(st, errbuf);
@@ -191,10 +188,8 @@ IOStream_from_file(PyTypeObject *cls, PyObject *args, PyObject *kwds)
 
     IOStreamObject *self = (IOStreamObject *)cls->tp_alloc(cls, 0);
     if (!self) {
-        Py_BEGIN_ALLOW_THREADS
-        SDL_CloseIO(io);
-        Py_END_ALLOW_THREADS
-        return NULL;
+        Py_BEGIN_ALLOW_THREADS SDL_CloseIO(io);
+        Py_END_ALLOW_THREADS return NULL;
     }
 
     self->io = io;
@@ -322,15 +317,15 @@ IOStream_read(PyObject *self_obj, PyObject *args, PyObject *kwds)
         size_t nread = 0;
         SDL_IOStatus status = SDL_IO_STATUS_READY;
 
-        Py_BEGIN_ALLOW_THREADS
-        nread = SDL_ReadIO(io, buf, (size_t)size);
+        Py_BEGIN_ALLOW_THREADS nread = SDL_ReadIO(io, buf, (size_t)size);
         status = SDL_GetIOStatus(io);
         if (nread == 0 && status == SDL_IO_STATUS_ERROR) {
             pysdl3_capture_error(errbuf, sizeof errbuf);
         }
         Py_END_ALLOW_THREADS
 
-        if (nread == 0 && status == SDL_IO_STATUS_ERROR) {
+            if (nread == 0 && status == SDL_IO_STATUS_ERROR)
+        {
             Py_DECREF(result);
             return pysdl3_raise(st, errbuf);
         }
@@ -345,12 +340,12 @@ IOStream_read(PyObject *self_obj, PyObject *args, PyObject *kwds)
     /* size < 0: read until EOF */
     Sint64 total = -1;
     Sint64 pos = -1;
-    Py_BEGIN_ALLOW_THREADS
-    total = SDL_GetIOSize(io);
+    Py_BEGIN_ALLOW_THREADS total = SDL_GetIOSize(io);
     pos = SDL_TellIO(io);
     Py_END_ALLOW_THREADS
 
-    if (total >= 0 && pos >= 0) {
+        if (total >= 0 && pos >= 0)
+    {
         Sint64 remaining = total > pos ? (total - pos) : 0;
         if (remaining == 0) {
             return PyBytes_FromStringAndSize("", 0);
@@ -367,8 +362,8 @@ IOStream_read(PyObject *self_obj, PyObject *args, PyObject *kwds)
         size_t total_read = 0;
         SDL_IOStatus status = SDL_IO_STATUS_READY;
 
-        Py_BEGIN_ALLOW_THREADS
-        while (total_read < (size_t)remaining) {
+        Py_BEGIN_ALLOW_THREADS while (total_read < (size_t)remaining)
+        {
             size_t chunk = SDL_ReadIO(io, buf + total_read, (size_t)remaining - total_read);
             if (chunk == 0) {
                 status = SDL_GetIOStatus(io);
@@ -381,7 +376,8 @@ IOStream_read(PyObject *self_obj, PyObject *args, PyObject *kwds)
         }
         Py_END_ALLOW_THREADS
 
-        if (status == SDL_IO_STATUS_ERROR) {
+            if (status == SDL_IO_STATUS_ERROR)
+        {
             Py_DECREF(result);
             return pysdl3_raise(st, errbuf);
         }
@@ -418,8 +414,7 @@ IOStream_read(PyObject *self_obj, PyObject *args, PyObject *kwds)
         size_t want = cap - len;
         size_t nread = 0;
 
-        Py_BEGIN_ALLOW_THREADS
-        nread = SDL_ReadIO(io, buf, want);
+        Py_BEGIN_ALLOW_THREADS nread = SDL_ReadIO(io, buf, want);
         if (nread == 0) {
             status = SDL_GetIOStatus(io);
             if (status == SDL_IO_STATUS_ERROR) {
@@ -428,7 +423,8 @@ IOStream_read(PyObject *self_obj, PyObject *args, PyObject *kwds)
         }
         Py_END_ALLOW_THREADS
 
-        if (nread == 0) {
+            if (nread == 0)
+        {
             break;
         }
         len += nread;
@@ -489,15 +485,14 @@ IOStream_readinto(PyObject *self_obj, PyObject *arg)
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     errbuf[0] = '\0';
 
-    Py_BEGIN_ALLOW_THREADS
-    nread = SDL_ReadIO(io, buf.buf, (size_t)buf.len);
+    Py_BEGIN_ALLOW_THREADS nread = SDL_ReadIO(io, buf.buf, (size_t)buf.len);
     status = SDL_GetIOStatus(io);
     if (nread == 0 && status == SDL_IO_STATUS_ERROR) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
     }
     Py_END_ALLOW_THREADS
 
-    PyBuffer_Release(&buf);
+        PyBuffer_Release(&buf);
 
     if (nread == 0 && status == SDL_IO_STATUS_ERROR) {
         return pysdl3_raise(st, errbuf);
@@ -548,15 +543,14 @@ IOStream_write(PyObject *self_obj, PyObject *arg)
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     errbuf[0] = '\0';
 
-    Py_BEGIN_ALLOW_THREADS
-    nwritten = SDL_WriteIO(io, buf.buf, (size_t)buf.len);
+    Py_BEGIN_ALLOW_THREADS nwritten = SDL_WriteIO(io, buf.buf, (size_t)buf.len);
     status = SDL_GetIOStatus(io);
     if (nwritten < (size_t)buf.len && status == SDL_IO_STATUS_ERROR) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
     }
     Py_END_ALLOW_THREADS
 
-    PyBuffer_Release(&buf);
+        PyBuffer_Release(&buf);
 
     if (nwritten < (size_t)buf.len && status == SDL_IO_STATUS_ERROR) {
         return pysdl3_raise(st, errbuf);
@@ -616,22 +610,21 @@ IOStream_seek(PyObject *self_obj, PyObject *args, PyObject *kwds)
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     errbuf[0] = '\0';
 
-    Py_BEGIN_ALLOW_THREADS
-    pos = SDL_SeekIO(io, (Sint64)offset, sdl_whence);
+    Py_BEGIN_ALLOW_THREADS pos = SDL_SeekIO(io, (Sint64)offset, sdl_whence);
     if (pos < 0) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
     }
     Py_END_ALLOW_THREADS
 
-    if (pos < 0) {
+        if (pos < 0)
+    {
         return pysdl3_raise(st, errbuf);
     }
     return PyLong_FromLongLong((long long)pos);
 }
 
-PyDoc_STRVAR(IOStream_tell_doc,
-             "tell() -> int\n\n"
-             "Return the current byte offset within the stream.");
+PyDoc_STRVAR(IOStream_tell_doc, "tell() -> int\n\n"
+                                "Return the current byte offset within the stream.");
 
 static PyObject *
 IOStream_tell(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
@@ -657,22 +650,21 @@ IOStream_tell(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     errbuf[0] = '\0';
 
-    Py_BEGIN_ALLOW_THREADS
-    pos = SDL_TellIO(io);
+    Py_BEGIN_ALLOW_THREADS pos = SDL_TellIO(io);
     if (pos < 0) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
     }
     Py_END_ALLOW_THREADS
 
-    if (pos < 0) {
+        if (pos < 0)
+    {
         return pysdl3_raise(st, errbuf);
     }
     return PyLong_FromLongLong((long long)pos);
 }
 
-PyDoc_STRVAR(IOStream_flush_doc,
-             "flush() -> None\n\n"
-             "Flush any buffered data to the underlying storage.");
+PyDoc_STRVAR(IOStream_flush_doc, "flush() -> None\n\n"
+                                 "Flush any buffered data to the underlying storage.");
 
 static PyObject *
 IOStream_flush(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
@@ -698,19 +690,17 @@ IOStream_flush(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     errbuf[0] = '\0';
 
-    Py_BEGIN_ALLOW_THREADS
-    ok = SDL_FlushIO(io);
+    Py_BEGIN_ALLOW_THREADS ok = SDL_FlushIO(io);
     if (!ok) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
     }
     Py_END_ALLOW_THREADS
 
-    return pysdl3_check_result(st, ok, errbuf);
+        return pysdl3_check_result(st, ok, errbuf);
 }
 
-PyDoc_STRVAR(IOStream_close_doc,
-             "close() -> None\n\n"
-             "Close the stream. Safe to call multiple times.");
+PyDoc_STRVAR(IOStream_close_doc, "close() -> None\n\n"
+                                 "Close the stream. Safe to call multiple times.");
 
 static PyObject *
 IOStream_close(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
@@ -742,7 +732,8 @@ IOStream_close(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
     return pysdl3_check_result(st, ok, errbuf);
 }
 
-PyDoc_STRVAR(IOStream_readable_doc, "readable() -> bool\n\nReturn True if the stream supports reading.");
+PyDoc_STRVAR(IOStream_readable_doc,
+             "readable() -> bool\n\nReturn True if the stream supports reading.");
 
 static PyObject *
 IOStream_readable(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
@@ -751,7 +742,8 @@ IOStream_readable(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
     return PyBool_FromLong(self->readable);
 }
 
-PyDoc_STRVAR(IOStream_writable_doc, "writable() -> bool\n\nReturn True if the stream supports writing.");
+PyDoc_STRVAR(IOStream_writable_doc,
+             "writable() -> bool\n\nReturn True if the stream supports writing.");
 
 static PyObject *
 IOStream_writable(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
@@ -760,7 +752,8 @@ IOStream_writable(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
     return PyBool_FromLong(self->writable);
 }
 
-PyDoc_STRVAR(IOStream_seekable_doc, "seekable() -> bool\n\nReturn True if the stream supports seeking.");
+PyDoc_STRVAR(IOStream_seekable_doc,
+             "seekable() -> bool\n\nReturn True if the stream supports seeking.");
 
 static PyObject *
 IOStream_seekable(PyObject *self_obj, PyObject *Py_UNUSED(ignored))

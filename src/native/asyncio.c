@@ -208,8 +208,7 @@ AsyncIOQueue_init(PyObject *self_obj, PyObject *args, PyObject *kwds)
     PYSDL3_UNLOCK(st);
 
     if (old) {
-        Py_BEGIN_ALLOW_THREADS
-        SDL_DestroyAsyncIOQueue(old);
+        Py_BEGIN_ALLOW_THREADS SDL_DestroyAsyncIOQueue(old);
         Py_END_ALLOW_THREADS
     }
     return 0;
@@ -232,16 +231,14 @@ AsyncIOQueue_dealloc(PyObject *self_obj)
         self->queue = NULL;
     }
     if (queue) {
-        Py_BEGIN_ALLOW_THREADS
-        SDL_DestroyAsyncIOQueue(queue);
+        Py_BEGIN_ALLOW_THREADS SDL_DestroyAsyncIOQueue(queue);
         Py_END_ALLOW_THREADS
     }
     Py_TYPE(self_obj)->tp_free(self_obj);
 }
 
-PyDoc_STRVAR(AsyncIOQueue_poll_result_doc,
-             "poll_result() -> dict | None\n\n"
-             "Poll the queue for a completed task without blocking.");
+PyDoc_STRVAR(AsyncIOQueue_poll_result_doc, "poll_result() -> dict | None\n\n"
+                                           "Poll the queue for a completed task without blocking.");
 
 static PyObject *
 AsyncIOQueue_poll_result(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
@@ -313,22 +310,21 @@ AsyncIOQueue_wait_result(PyObject *self_obj, PyObject *args, PyObject *kwds)
     errbuf[0] = '\0';
     bool got = false;
 
-    Py_BEGIN_ALLOW_THREADS
-    got = SDL_WaitAsyncIOResult(queue, &outcome, (Sint32)timeout_ms);
+    Py_BEGIN_ALLOW_THREADS got = SDL_WaitAsyncIOResult(queue, &outcome, (Sint32)timeout_ms);
     if (got && outcome.result == SDL_ASYNCIO_FAILURE) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
     }
     Py_END_ALLOW_THREADS
 
-    if (!got) {
+        if (!got)
+    {
         Py_RETURN_NONE;
     }
     return asyncio_outcome_to_dict(&outcome, errbuf);
 }
 
-PyDoc_STRVAR(AsyncIOQueue_close_doc,
-             "close() -> None\n\n"
-             "Destroy the async I/O queue. Safe to call multiple times.");
+PyDoc_STRVAR(AsyncIOQueue_close_doc, "close() -> None\n\n"
+                                     "Destroy the async I/O queue. Safe to call multiple times.");
 
 static PyObject *
 AsyncIOQueue_close(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
@@ -346,8 +342,7 @@ AsyncIOQueue_close(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
     PYSDL3_UNLOCK(st);
 
     if (queue) {
-        Py_BEGIN_ALLOW_THREADS
-        SDL_DestroyAsyncIOQueue(queue);
+        Py_BEGIN_ALLOW_THREADS SDL_DestroyAsyncIOQueue(queue);
         Py_END_ALLOW_THREADS
     }
     Py_RETURN_NONE;
@@ -447,8 +442,7 @@ asyncio_sync_close_handle(SDL_AsyncIO *io)
     if (!io) {
         return;
     }
-    Py_BEGIN_ALLOW_THREADS
-    SDL_AsyncIOQueue *tmp = SDL_CreateAsyncIOQueue();
+    Py_BEGIN_ALLOW_THREADS SDL_AsyncIOQueue *tmp = SDL_CreateAsyncIOQueue();
     if (tmp) {
         if (SDL_CloseAsyncIO(io, false, tmp, NULL)) {
             SDL_AsyncIOOutcome outcome;
@@ -490,9 +484,8 @@ AsyncIO_dealloc(PyObject *self_obj)
     Py_TYPE(self_obj)->tp_free(self_obj);
 }
 
-PyDoc_STRVAR(AsyncIO_open_async_doc,
-             "open_async(path, mode='r') -> AsyncIO\n\n"
-             "Open a file for SDL3 asynchronous I/O.");
+PyDoc_STRVAR(AsyncIO_open_async_doc, "open_async(path, mode='r') -> AsyncIO\n\n"
+                                     "Open a file for SDL3 asynchronous I/O.");
 
 static PyObject *
 AsyncIO_open_async(PyTypeObject *cls, PyObject *args, PyObject *kwds)
@@ -522,14 +515,13 @@ AsyncIO_open_async(PyTypeObject *cls, PyObject *args, PyObject *kwds)
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     errbuf[0] = '\0';
 
-    Py_BEGIN_ALLOW_THREADS
-    io = SDL_AsyncIOFromFile(path, mode);
+    Py_BEGIN_ALLOW_THREADS io = SDL_AsyncIOFromFile(path, mode);
     if (!io) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
     }
     Py_END_ALLOW_THREADS
 
-    Py_DECREF(path_bytes);
+        Py_DECREF(path_bytes);
 
     if (!io) {
         return pysdl3_raise(st, errbuf);
@@ -645,10 +637,9 @@ AsyncIO_read_async(PyObject *self_obj, PyObject *args, PyObject *kwds)
     Py_RETURN_NONE;
 }
 
-PyDoc_STRVAR(AsyncIO_write_async_doc,
-             "write_async(queue, data, offset, token) -> None\n\n"
-             "Queue an asynchronous write of data starting at offset.\n"
-             "The caller must keep data alive until the task completes.");
+PyDoc_STRVAR(AsyncIO_write_async_doc, "write_async(queue, data, offset, token) -> None\n\n"
+                                      "Queue an asynchronous write of data starting at offset.\n"
+                                      "The caller must keep data alive until the task completes.");
 
 static PyObject *
 AsyncIO_write_async(PyObject *self_obj, PyObject *args, PyObject *kwds)
@@ -705,9 +696,8 @@ AsyncIO_write_async(PyObject *self_obj, PyObject *args, PyObject *kwds)
     return pysdl3_check_result(st, ok, errbuf);
 }
 
-PyDoc_STRVAR(AsyncIO_close_async_doc,
-             "close_async(queue, token) -> None\n\n"
-             "Queue an asynchronous flush-and-close operation.");
+PyDoc_STRVAR(AsyncIO_close_async_doc, "close_async(queue, token) -> None\n\n"
+                                      "Queue an asynchronous flush-and-close operation.");
 
 static PyObject *
 AsyncIO_close_async(PyObject *self_obj, PyObject *args, PyObject *kwds)
@@ -755,9 +745,8 @@ AsyncIO_close_async(PyObject *self_obj, PyObject *args, PyObject *kwds)
     return pysdl3_check_result(st, ok, errbuf);
 }
 
-PyDoc_STRVAR(AsyncIO_close_doc,
-             "close() -> None\n\n"
-             "Close the AsyncIO handle synchronously if it is still open.");
+PyDoc_STRVAR(AsyncIO_close_doc, "close() -> None\n\n"
+                                "Close the AsyncIO handle synchronously if it is still open.");
 
 static PyObject *
 AsyncIO_close(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
@@ -833,9 +822,8 @@ static PyMethodDef AsyncIO_methods[] = {
     {"__exit__", AsyncIO_exit, METH_VARARGS, AsyncIO_exit_doc},
     {NULL, NULL, 0, NULL}};
 
-static PyGetSetDef AsyncIO_getset[] = {
-    {"size", AsyncIO_get_size, NULL, AsyncIO_size_doc, NULL},
-    {NULL, NULL, NULL, NULL, NULL}};
+static PyGetSetDef AsyncIO_getset[] = {{"size", AsyncIO_get_size, NULL, AsyncIO_size_doc, NULL},
+                                       {NULL, NULL, NULL, NULL, NULL}};
 
 static PyType_Slot AsyncIO_slots[] = {
     {Py_tp_doc, (void *)"An SDL3 asynchronous I/O file handle."},
@@ -853,9 +841,8 @@ static PyType_Spec AsyncIO_spec = {
 
 /* ---------- Module function ---------- */
 
-PyDoc_STRVAR(asyncio_load_file_doc,
-             "asyncio_load_file(queue, path, token) -> None\n\n"
-             "Queue an asynchronous full-file read via SDL_LoadFileAsync.");
+PyDoc_STRVAR(asyncio_load_file_doc, "asyncio_load_file(queue, path, token) -> None\n\n"
+                                    "Queue an asynchronous full-file read via SDL_LoadFileAsync.");
 
 static PyObject *
 py_asyncio_load_file(PyObject *m, PyObject *args, PyObject *kwds)
@@ -906,10 +893,10 @@ py_asyncio_load_file(PyObject *m, PyObject *args, PyObject *kwds)
     return pysdl3_check_result(st, ok, errbuf);
 }
 
-static PyMethodDef asyncio_functions[] = {
-    {"asyncio_load_file", (PyCFunction)(void (*)(void))py_asyncio_load_file,
-     METH_VARARGS | METH_KEYWORDS, asyncio_load_file_doc},
-    {NULL, NULL, 0, NULL}};
+static PyMethodDef asyncio_functions[] = {{"asyncio_load_file",
+                                           (PyCFunction)(void (*)(void))py_asyncio_load_file,
+                                           METH_VARARGS | METH_KEYWORDS, asyncio_load_file_doc},
+                                          {NULL, NULL, 0, NULL}};
 
 int
 sdl_asyncio_module(PyObject *m)
