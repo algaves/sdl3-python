@@ -54,7 +54,7 @@ keywords = [
 ]
 dependencies = []
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 1 - Planning",
     "Environment :: MacOS X",
     "Environment :: WebAssembly :: Emscripten",
     "Environment :: Win32 (MS Windows)",
