@@ -65,7 +65,7 @@ touch_get_fingers(PyObject *self, PyObject *args, PyObject *kwds)
     PyObject *list = PyList_New(0);
     if (!list) {
         if (fingers) {
-            SDL_free(fingers);
+            SDL_free((void *)fingers);
         }
         return NULL;
     }
@@ -82,12 +82,12 @@ touch_get_fingers(PyObject *self, PyObject *args, PyObject *kwds)
         if (!item || PyList_Append(list, item) < 0) {
             Py_XDECREF(item);
             Py_DECREF(list);
-            SDL_free(fingers);
+            SDL_free((void *)fingers);
             return NULL;
         }
         Py_DECREF(item);
     }
-    SDL_free(fingers);
+    SDL_free((void *)fingers);
     return list;
 }
 

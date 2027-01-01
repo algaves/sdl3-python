@@ -24,7 +24,7 @@ strlist_push(StrList *sl, const char *s)
     }
     if (sl->count == sl->cap) {
         size_t new_cap = sl->cap ? sl->cap * 2 : 16;
-        char **next = (char **)realloc(sl->items, new_cap * sizeof(char *));
+        char **next = (char **)realloc((void *)sl->items, new_cap * sizeof(char *));
         if (!next) {
             sl->oom = 1;
             return;
@@ -48,7 +48,7 @@ strlist_free(StrList *sl)
     for (size_t i = 0; i < sl->count; i++) {
         free(sl->items[i]);
     }
-    free(sl->items);
+    free((void *)sl->items);
     sl->items = NULL;
     sl->count = 0;
     sl->cap = 0;
@@ -1486,8 +1486,8 @@ process_create(PyObject *m, PyObject *args, PyObject *kwds)
     PyObject **utf8_objs = (PyObject **)calloc((size_t)n, sizeof(PyObject *));
     const char **argv = (const char **)calloc((size_t)n + 1, sizeof(const char *));
     if (!utf8_objs || !argv) {
-        free(utf8_objs);
-        free(argv);
+        free((void *)utf8_objs);
+        free((void *)argv);
         Py_DECREF(seq);
         return PyErr_NoMemory();
     }
@@ -1497,8 +1497,8 @@ process_create(PyObject *m, PyObject *args, PyObject *kwds)
             for (Py_ssize_t j = 0; j < i; j++) {
                 Py_XDECREF(utf8_objs[j]);
             }
-            free(utf8_objs);
-            free(argv);
+            free((void *)utf8_objs);
+            free((void *)argv);
             Py_DECREF(seq);
             PyErr_SetString(PyExc_TypeError, "args items must be str");
             return NULL;
@@ -1508,8 +1508,8 @@ process_create(PyObject *m, PyObject *args, PyObject *kwds)
             for (Py_ssize_t j = 0; j < i; j++) {
                 Py_XDECREF(utf8_objs[j]);
             }
-            free(utf8_objs);
-            free(argv);
+            free((void *)utf8_objs);
+            free((void *)argv);
             Py_DECREF(seq);
             return NULL;
         }
@@ -1533,8 +1533,8 @@ process_create(PyObject *m, PyObject *args, PyObject *kwds)
     for (Py_ssize_t i = 0; i < n; i++) {
         Py_XDECREF(utf8_objs[i]);
     }
-    free(utf8_objs);
-    free(argv);
+    free((void *)utf8_objs);
+    free((void *)argv);
     Py_DECREF(seq);
 
     if (!handle) {
