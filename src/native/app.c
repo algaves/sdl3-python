@@ -85,7 +85,7 @@ pysdl3_app_iterate(void *appstate)
     if (!ctx || !ctx->iterate_cb || ctx->iterate_cb == Py_None) {
         return SDL_APP_SUCCESS;
     }
-    PyObject *res = PyObject_CallNoArgs(ctx->iterate_cb);
+    PyObject *res = PyObject_CallFunctionObjArgs(ctx->iterate_cb, NULL);
     if (!res) {
         app_capture_exception(ctx);
         return SDL_APP_FAILURE;

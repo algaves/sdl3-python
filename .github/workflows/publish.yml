@@ -150,7 +150,7 @@ jobs:
           CIBW_ARCHS_WINDOWS: ${{ matrix.arch }}
           CIBW_BUILD_VERBOSITY: 1
           CIBW_ENVIRONMENT_WINDOWS: CMAKE_ARGS="${{ env.CMAKE_ARGS }}" SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
-          CIBW_REPAIR_WHEEL_COMMAND_WINDOWS: delvewheel repair --add-path "${{ env.VCPKG_BIN }}" -w {dest_dir} {wheel}
+          CIBW_REPAIR_WHEEL_COMMAND_WINDOWS: delvewheel repair --add-path "${{ env.VCPKG_BIN }}" --no-mangle-all -w {dest_dir} {wheel} && python -c "import os, shutil, zipfile; whl = os.path.join(r'{dest_dir}', os.path.basename(r'{wheel}')); tmp = whl + '.tmp'; z = zipfile.ZipFile(whl); zn = zipfile.ZipFile(tmp, 'w', zipfile.ZIP_DEFLATED); [zn.writestr(('sdl3/' + os.path.basename(i.filename)) if i.filename.startswith('sdl3_python.libs/') and i.filename.lower().endswith('.dll') else i.filename, z.read(i.filename)) for i in z.infolist()]; z.close(); zn.close(); shutil.move(tmp, whl)"
           CIBW_TEST_REQUIRES: pytest
           CIBW_TEST_COMMAND: python -m pytest {project}/tests/test_modules_smoke.py -v -p no:cacheprovider
         run: python -m cibuildwheel --output-dir dist .
@@ -217,7 +217,7 @@ jobs:
           echo "$RUNNER_TEMP/emsdk/upstream/emscripten" >> "$GITHUB_PATH"
       - name: Build Pyodide wheel
         env:
-          CMAKE_ARGS: "-DPYSDL3_WITH_TTF=OFF -DPYSDL3_WITH_NET=OFF -DPYSDL3_WITH_SHADERCROSS=OFF"
+          CMAKE_ARGS: "-DPYSDL3_WITH_TTF=OFF -DPYSDL3_WITH_NET=OFF -DPYSDL3_WITH_SHADERCROSS=OFF -DCMAKE_SHARED_LINKER_FLAGS=-sERROR_ON_UNDEFINED_SYMBOLS=0"
         run: pyodide build --outdir dist .
       - uses: actions/upload-artifact@v4
         with:
