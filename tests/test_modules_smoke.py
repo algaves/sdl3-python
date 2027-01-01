@@ -34,7 +34,7 @@ def _import_optional(name: str) -> Any:
 
 
 def _free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.bind(("127.0.0.1", 0))
         return int(sock.getsockname()[1])
 
@@ -169,7 +169,13 @@ def test_net_module() -> None:
     addr = net.resolve_hostname("127.0.0.1", timeout_ms=5000)
     assert addr.address == "127.0.0.1"
     port = _free_port()
-    with net.DatagramSocket(port) as recv, net.DatagramSocket() as send:
+    try:
+        recv = net.DatagramSocket(port)
+    except sdl3.SdlError as exc:
+        if "access permissions" in str(exc).lower():
+            pytest.skip(f"UDP bind blocked by host runner permissions: {exc}")
+        raise
+    with recv, net.DatagramSocket() as send:
         send.send(b"ok", "127.0.0.1", port)
         pkt = recv.recv(16, timeout_ms=2000)
         assert pkt is not None
