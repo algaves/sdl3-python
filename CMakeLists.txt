@@ -65,6 +65,8 @@ elseif(APPLE AND NOT IOS)
   set(PYSDL3_OS_DEFINE PYSDL3_OS_MACOS)
 elseif(EMSCRIPTEN)
   set(PYSDL3_OS_DEFINE PYSDL3_OS_EMSCRIPTEN)
+elseif(ANDROID)
+  set(PYSDL3_OS_DEFINE PYSDL3_OS_ANDROID)
 elseif(UNIX)
   set(PYSDL3_OS_DEFINE PYSDL3_OS_UNIX)
 endif()
@@ -121,6 +123,17 @@ if(EMSCRIPTEN)
   endif()
   if(NOT DEFINED PYSDL3_WITH_NET)
     set(PYSDL3_WITH_NET OFF CACHE BOOL "Build the sdl3.net module (SDL3_net)" FORCE)
+  endif()
+  if(NOT DEFINED PYSDL3_WITH_SHADERCROSS)
+    set(PYSDL3_WITH_SHADERCROSS OFF CACHE BOOL "Build the sdl3.shadercross module (SDL_shadercross)" FORCE)
+  endif()
+endif()
+
+if(ANDROID)
+  # Safe defaults for Android (Pydroid 3 / Termux / NDK) builds.
+  set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+  if(NOT DEFINED PYSDL3_WITH_TTF)
+    set(PYSDL3_WITH_TTF OFF CACHE BOOL "Build the sdl3.ttf module (SDL3_ttf)" FORCE)
   endif()
   if(NOT DEFINED PYSDL3_WITH_SHADERCROSS)
     set(PYSDL3_WITH_SHADERCROSS OFF CACHE BOOL "Build the sdl3.shadercross module (SDL_shadercross)" FORCE)
@@ -345,6 +358,11 @@ endif()
 target_link_libraries(pysdl3 PRIVATE ${PYSDL3_SDL3_TARGET} ${PYSDL3_SATELLITE_LIBS})
 if(APPLE)
   target_link_options(pysdl3 PRIVATE "-undefined" "dynamic_lookup")
+elseif(ANDROID AND NOT Python_Development.Module_FOUND)
+  # On Android/Bionic, ld.lld defaults to --no-undefined; allow Python C API
+  # symbols to resolve from the host interpreter (Termux/Pydroid 3) when no
+  # target libpython is linked during NDK cross-compilation.
+  target_link_options(pysdl3 PRIVATE "-Wl,--unresolved-symbols=ignore-in-object-files")
 endif()
 # The native package initializer lives at sdl3/__init__<EXT_SUFFIX>, so there
 # is no separately importable C extension module.

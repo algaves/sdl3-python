@@ -46,6 +46,8 @@ ui_tray_supported(PyObject *Py_UNUSED(self), PyObject *Py_UNUSED(ignored))
 #if defined(PYSDL3_OS_EMSCRIPTEN)
     PyErr_SetString(PyExc_NotImplementedError, "System tray is not supported on Emscripten");
     return NULL;
+#elif defined(PYSDL3_OS_ANDROID)
+    Py_RETURN_FALSE;
 #else
     Py_RETURN_TRUE;
 #endif
