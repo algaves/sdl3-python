@@ -1,8 +1,10 @@
-# Experimental Pyodide / WebAssembly (Python 3.10+) build check.
+# Pyodide / WebAssembly (Python 3.12–3.13+) wheel build and GitHub Release upload.
 name: pyodide
 
 on:
   workflow_dispatch:
+  release:
+    types: [published]
   pull_request:
     paths:
       - "CMakeLists.txt"
@@ -25,17 +27,25 @@ env:
 
 jobs:
   build-wasm32:
-    name: pyodide wasm32 (py3.12+)
+    name: pyodide wasm32 (py${{ matrix.python }})
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - python: "3.13"
+            pyodide_build: "pyodide-build"
+          - python: "3.12"
+            pyodide_build: "pyodide-build==0.39.4"
     steps:
       - uses: actions/checkout@v5
 
       - uses: actions/setup-python@v6
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python }}
 
       - name: Install pyodide-build and cmake
-        run: python -m pip install --upgrade pip pyodide-build cmake ninja
+        run: python -m pip install --upgrade pip "${{ matrix.pyodide_build }}" cmake ninja
 
       - name: Install matching Emscripten SDK
         run: |
@@ -59,5 +69,23 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: dist-wheel-pyodide-wasm32
+          name: dist-wheel-pyodide-py${{ matrix.python }}-wasm32
           path: dist/*.whl
+
+  publish-release:
+    name: attach Pyodide wheels to GitHub Release
+    if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v')
+    needs: [build-wasm32]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-wheel-pyodide-*
+          path: dist
+          merge-multiple: true
+      - name: Attach WASM wheels to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.whl
