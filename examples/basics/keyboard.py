@@ -32,7 +32,7 @@ def main() -> None:
                         print(
                             f"key down   key={event.key} scancode={event.scancode} mod={event.mod}"
                         )
-                        if event.key == sdl3.SDLK_ESCAPE:
+                        if event.key == sdl3.K_ESCAPE:
                             running = False
                     elif event.type == sdl3.EVENT_KEY_UP:
                         print(
@@ -46,13 +46,13 @@ def main() -> None:
                 previous = now
                 width, height = map(float, window.size)
 
-                if sdl3.SDLK_A in held or sdl3.SDLK_LEFT in held:
+                if sdl3.K_A in held or sdl3.K_LEFT in held:
                     x -= SPEED * dt
-                if sdl3.SDLK_D in held or sdl3.SDLK_RIGHT in held:
+                if sdl3.K_D in held or sdl3.K_RIGHT in held:
                     x += SPEED * dt
-                if sdl3.SDLK_W in held or sdl3.SDLK_UP in held:
+                if sdl3.K_W in held or sdl3.K_UP in held:
                     y -= SPEED * dt
-                if sdl3.SDLK_S in held or sdl3.SDLK_DOWN in held:
+                if sdl3.K_S in held or sdl3.K_DOWN in held:
                     y += SPEED * dt
                 x = max(0.0, min(x, width - SQUARE))
                 y = max(0.0, min(y, height - SQUARE))

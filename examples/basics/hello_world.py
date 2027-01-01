@@ -19,7 +19,7 @@ def main() -> None:
             while running:
                 for event in sdl3.poll_events():
                     if event.type == sdl3.EVENT_QUIT or (
-                        event.type == sdl3.EVENT_KEY_DOWN and event.key == sdl3.SDLK_ESCAPE
+                        event.type == sdl3.EVENT_KEY_DOWN and event.key == sdl3.K_ESCAPE
                     ):
                         running = False
 

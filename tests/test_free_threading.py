@@ -145,7 +145,7 @@ def test_concurrent_immutable_reads() -> None:
             list(sdl3.poll_events())
             sdl3.pump_events()
             _ = sdl3.get_keyboard_state()
-            assert sdl3.SDLK_ESCAPE == 27
+            assert sdl3.K_ESCAPE == 27
             _ = sdl3.was_init()
 
     _run_threads(6, reader)
