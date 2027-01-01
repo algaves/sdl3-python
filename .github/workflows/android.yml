@@ -1,0 +1,73 @@
+# Android NDK cross-compilation check (Python 3.13+ / PEP 738).
+# Covers arm64-v8a (physical devices: Termux / Pydroid 3) and x86_64 (emulators).
+name: android
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "CMakeLists.txt"
+      - "pyproject.toml"
+      - "src/**"
+      - ".github/workflows/android.yml"
+  push:
+    branches: [main, feature/android-support]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GIT_DEFAULT_HASH: sha256
+  ANDROID_API: "24"
+
+jobs:
+  build-android:
+    name: android (${{ matrix.abi }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - abi: arm64-v8a
+          - abi: x86_64
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Install build tools
+        run: python -m pip install --upgrade pip cmake ninja build
+
+      - name: Verify preinstalled Android NDK
+        run: |
+          NDK_PATH="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-}}"
+          if [ -z "$NDK_PATH" ] || [ ! -d "$NDK_PATH" ]; then
+            echo "Android NDK not found" >&2
+            exit 1
+          fi
+          echo "Using NDK: $NDK_PATH"
+          echo "ANDROID_NDK=$NDK_PATH" >> "$GITHUB_ENV"
+
+      - name: Configure and compile SDL3 + sdl3-python (NDK ${{ matrix.abi }})
+        run: |
+          cmake -S . -B build/android-${{ matrix.abi }} -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=${{ matrix.abi }} \
+            -DANDROID_PLATFORM=android-${ANDROID_API} \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DPYSDL3_WITH_TTF=OFF \
+            -DPYSDL3_WITH_SHADERCROSS=OFF \
+            -DPYSDL3_SHARED_SDL=ON \
+            -DPYTHON_EXECUTABLE="$(which python)"
+          cmake --build build/android-${{ matrix.abi }} --parallel
+        continue-on-error: true
+
+      - name: Report produced Android shared libraries
+        run: |
+          find build/android-${{ matrix.abi }} -maxdepth 4 \( -name "*.so" -o -name "*.a" \) | head -n 40

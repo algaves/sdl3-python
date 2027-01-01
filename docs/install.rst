@@ -177,6 +177,41 @@ To build a ``wasm32`` wheel locally with the matching Emscripten SDK:
    CMAKE_ARGS="-DPYSDL3_WITH_NET=OFF -DPYSDL3_WITH_SHADERCROSS=OFF" \
      pyodide build --outdir dist .
 
+Android (Termux & Pydroid 3)
+----------------------------
+
+Experimental Android support is developed on the ``feature/android-support``
+branch (Python 3.13+ / PEP 738).
+
+**Termux (building from source):**
+
+.. code-block:: console
+
+   pkg update && pkg upgrade
+   pkg install python clang cmake ninja git libpng freetype
+   pip install git+https://github.com/algaves/sdl3-python.git@feature/android-support
+
+If ``freetype`` is not installed, disable ``sdl3.ttf``:
+
+.. code-block:: console
+
+   CMAKE_ARGS="-DPYSDL3_WITH_TTF=OFF" \
+     pip install git+https://github.com/algaves/sdl3-python.git@feature/android-support
+
+For headless tests inside Termux (without Termux:X11):
+
+.. code-block:: console
+
+   SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy python -m pytest tests/test_modules_smoke.py -v
+
+**Pydroid 3:**
+
+Pydroid 3 runs an embedded CPython runtime on ``arm64-v8a`` (and some
+``armeabi-v7a`` devices). Precompiled Android wheels (``android_24_arm64_v8a``)
+and ``sdl3.app`` / ``SDLActivity`` lifecycle notes are tracked in
+``feature/android-support``. Desktop-only modules (``sdl3.process``,
+``sdl3.ui`` tray/dialog, ``sdl3.metal``) are guarded safely on Android.
+
 CMake build options
 -------------------
 
