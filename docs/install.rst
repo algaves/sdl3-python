@@ -4,18 +4,23 @@ Installation
 Platform availability
 ---------------------
 
-Precompiled wheels are published for **Windows**. On **Linux** and **macOS**,
-``pip`` automatically builds the package from the source distribution (``sdist``):
+Precompiled wheels are published for **Windows** and **Linux aarch64 (ARM64)**.
+On **Linux x86_64**, **Linux musl**, and **macOS**, ``pip`` automatically
+builds the package from the source distribution (``sdist``):
 
-=================== ============== =========================
-Platform            Architecture   Distribution
-=================== ============== =========================
-Windows             x86 (32-bit)   Wheel (Python 3.8–3.15)
-Windows             AMD64 (64-bit) Wheel (Python 3.10–3.15)
-Windows             ARM64          Wheel (Python 3.11–3.15)
-Linux (glibc/musl)  All            Source (``sdist``)
-macOS               All            Source (``sdist``)
-=================== ============== =========================
+=================== ================ ============================
+Platform            Architecture     Distribution
+=================== ================ ============================
+Windows             x86 (32-bit)     Wheel (Python 3.8–3.15)
+Windows             AMD64 (64-bit)   Wheel (Python 3.8–3.15)
+Windows             ARM64            Wheel (Python 3.11–3.15)
+Linux               aarch64 (ARM64)  Wheel (Python 3.10–3.15)
+Linux               x86_64           Source (``sdist``)
+Linux (musl)        All              Source (``sdist``)
+Linux               armv7l           Experimental / source
+macOS               All              Source (``sdist``)
+Pyodide / Wasm      wasm32           Evolving (Python 3.10+)
+=================== ================ ============================
 
 .. code-block:: console
 
@@ -108,7 +113,7 @@ You can also install from a ``.tar.gz`` downloaded from the GitHub Release:
 
 .. code-block:: console
 
-   pip install sdl3-python-2026a1.tar.gz
+   pip install sdl3-python-2026a2.tar.gz
 
 **Option 2 — Directly from the Git repository:**
 
@@ -118,11 +123,11 @@ Install the latest ``main`` branch without cloning manually:
 
    pip install git+https://github.com/algaves/sdl3-python.git
 
-Or pin to a specific release tag (for example ``v2026a1``):
+Or pin to a specific release tag (for example ``v2026a2``):
 
 .. code-block:: console
 
-   pip install git+https://github.com/algaves/sdl3-python.git@v2026a1
+   pip install git+https://github.com/algaves/sdl3-python.git@v2026a2
 
 Or clone the repository for local development (editable install):
 
@@ -140,7 +145,7 @@ enable ``sdl3.shadercross``):
 .. code-block:: console
 
    CMAKE_ARGS="-DPYSDL3_WITH_SHADERCROSS=ON" pip install --no-binary sdl3-python sdl3-python
-   CMAKE_ARGS="-DPYSDL3_WITH_SHADERCROSS=ON" pip install git+https://github.com/algaves/sdl3-python.git@v2026a1
+   CMAKE_ARGS="-DPYSDL3_WITH_SHADERCROSS=ON" pip install git+https://github.com/algaves/sdl3-python.git@v2026a2
 
 The ``setuptools`` custom ``build_ext`` runs CMake, which fetches and builds
 SDL3 3.4.22 statically and links it into the native :mod:`sdl3` package

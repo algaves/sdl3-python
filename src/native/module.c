@@ -17,7 +17,7 @@ static const char *const sdl3_satellite_names[] = {
 #if PYSDL3_HAS_NET
     "net",
 #endif
-    "gpu",
+    "gpu",         "asyncio",
 #if PYSDL3_HAS_SHADERCROSS
     "shadercross",
 #endif
@@ -58,6 +58,7 @@ static const char *const sdl3_backing_names[] = {
     "Shader",
     "get_num_drivers",
     "get_driver",
+    "get_drivers",
     "supports_shader_formats",
     "GPU_SHADERFORMAT_SPIRV",
     "GPU_SHADERFORMAT_DXBC",
@@ -67,6 +68,10 @@ static const char *const sdl3_backing_names[] = {
     "GPUSHADERSTAGE_VERTEX",
     "GPUSHADERSTAGE_FRAGMENT",
     "_gpu_available",
+    "AsyncIOQueue",
+    "AsyncIO",
+    "asyncio_load_file",
+    "_asyncio_available",
 #if PYSDL3_HAS_SHADERCROSS
     "get_hlsl_shader_formats",
     "get_spirv_shader_formats",
@@ -140,8 +145,8 @@ sdl3_set_all(PyObject *m)
     return 0;
 }
 
-static const char *const sdl3_public_submodules[] = {"image", "ttf",         "mixer", "net",
-                                                     "gpu",   "shadercross", NULL};
+static const char *const sdl3_public_submodules[] = {"image", "ttf",         "mixer",   "net",
+                                                     "gpu",   "shadercross", "asyncio", NULL};
 
 static PyObject *
 sdl3_getattr(PyObject *module, PyObject *name)
@@ -204,6 +209,7 @@ sdl3_exec(PyObject *m)
         sdl_keyboard_module(m) < 0 || sdl_keycodes_module(m) < 0 || sdl_surface_module(m) < 0 ||
         sdl_image_module(m) < 0 || sdl_ttf_module(m) < 0 || sdl_mixer_module(m) < 0 ||
         sdl_net_module(m) < 0 || sdl_gpu_module(m) < 0 || sdl_shadercross_module(m) < 0 ||
+        sdl_iostream_module(m) < 0 || sdl_asyncio_module(m) < 0 ||
         PyModule_AddFunctions(m, sdl3_methods) < 0) {
         return -1;
     }
@@ -241,6 +247,9 @@ sdl3_clear(PyObject *m)
     Py_CLEAR(st->t_net_datagram);
     Py_CLEAR(st->t_gpu_device);
     Py_CLEAR(st->t_gpu_shader);
+    Py_CLEAR(st->t_iostream);
+    Py_CLEAR(st->t_asyncio_queue);
+    Py_CLEAR(st->t_asyncio);
     return 0;
 }
 

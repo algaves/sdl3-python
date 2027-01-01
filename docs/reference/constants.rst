@@ -3,8 +3,8 @@ Constants
 
 .. currentmodule:: sdl3
 
-Constants follow SDL3 naming without the ``SDL_`` prefix, except key codes,
-which keep their ``SDLK_*`` names directly.
+Constants follow SDL3 naming without the ``SDL_`` prefix (key codes use
+``K_*``, mapped from SDL3's ``SDLK_*``).
 
 Subsystem initialization (``INIT_*``)
 -------------------------------------
@@ -168,100 +168,118 @@ Sample formats passed to :class:`AudioDevice` and reported by
 
    32-bit floating-point samples in native byte order.
 
-Key codes (``SDLK_*``)
-----------------------
+SDL3 audio formats (``SDL_AUDIO_*``)
+------------------------------------
 
-:mod:`sdl3` exports 257 ``SDLK_*`` virtual key code constants matching SDL3's
+Native SDL3 ``SDL_AudioFormat`` constants exported alongside ``AUDIO_*``.
+
+.. data:: SDL_AUDIO_UNKNOWN
+.. data:: SDL_AUDIO_U8
+.. data:: SDL_AUDIO_S8
+.. data:: SDL_AUDIO_S16LE
+.. data:: SDL_AUDIO_S16BE
+.. data:: SDL_AUDIO_S16
+.. data:: SDL_AUDIO_S32LE
+.. data:: SDL_AUDIO_S32BE
+.. data:: SDL_AUDIO_S32
+.. data:: SDL_AUDIO_F32LE
+.. data:: SDL_AUDIO_F32BE
+.. data:: SDL_AUDIO_F32
+
+Key codes (``K_*``)
+-------------------
+
+:mod:`sdl3` exports 257 ``K_*`` virtual key code constants matching SDL3's
 key codes. They are compared against :attr:`Event.key` and checked for
 membership in the set returned by :func:`get_keyboard_state`.
 
 Letters and digits
 ^^^^^^^^^^^^^^^^^^
 
-``SDLK_A`` – ``SDLK_Z``, ``SDLK_0`` – ``SDLK_9``, ``SDLK_UNKNOWN``
+``K_A`` – ``K_Z``, ``K_0`` – ``K_9``, ``K_UNKNOWN``
 
 Function keys
 ^^^^^^^^^^^^^
 
-``SDLK_F1`` – ``SDLK_F24``
+``K_F1`` – ``K_F24``
 
 Navigation and editing
 ^^^^^^^^^^^^^^^^^^^^^^
 
-``SDLK_UP``, ``SDLK_DOWN``, ``SDLK_LEFT``, ``SDLK_RIGHT``,
-``SDLK_HOME``, ``SDLK_END``, ``SDLK_PAGEUP``, ``SDLK_PAGEDOWN``,
-``SDLK_INSERT``, ``SDLK_DELETE``, ``SDLK_BACKSPACE``,
-``SDLK_RETURN``, ``SDLK_RETURN2``, ``SDLK_ESCAPE``, ``SDLK_SPACE``,
-``SDLK_TAB``, ``SDLK_LEFT_TAB``, ``SDLK_CLEAR``, ``SDLK_PRIOR``,
-``SDLK_PAUSE``, ``SDLK_PRINTSCREEN``, ``SDLK_SCROLLLOCK``,
-``SDLK_NUMLOCKCLEAR``, ``SDLK_CAPSLOCK``
+``K_UP``, ``K_DOWN``, ``K_LEFT``, ``K_RIGHT``,
+``K_HOME``, ``K_END``, ``K_PAGEUP``, ``K_PAGEDOWN``,
+``K_INSERT``, ``K_DELETE``, ``K_BACKSPACE``,
+``K_RETURN``, ``K_RETURN2``, ``K_ESCAPE``, ``K_SPACE``,
+``K_TAB``, ``K_LEFT_TAB``, ``K_CLEAR``, ``K_PRIOR``,
+``K_PAUSE``, ``K_PRINTSCREEN``, ``K_SCROLLLOCK``,
+``K_NUMLOCKCLEAR``, ``K_CAPSLOCK``
 
 Modifiers
 ^^^^^^^^^
 
-``SDLK_LSHIFT``, ``SDLK_RSHIFT``, ``SDLK_LCTRL``, ``SDLK_RCTRL``,
-``SDLK_LALT``, ``SDLK_RALT``, ``SDLK_LGUI``, ``SDLK_RGUI``,
-``SDLK_LMETA``, ``SDLK_RMETA``, ``SDLK_LHYPER``, ``SDLK_RHYPER``,
-``SDLK_LEVEL5_SHIFT``, ``SDLK_MODE``, ``SDLK_MULTI_KEY_COMPOSE``
+``K_LSHIFT``, ``K_RSHIFT``, ``K_LCTRL``, ``K_RCTRL``,
+``K_LALT``, ``K_RALT``, ``K_LGUI``, ``K_RGUI``,
+``K_LMETA``, ``K_RMETA``, ``K_LHYPER``, ``K_RHYPER``,
+``K_LEVEL5_SHIFT``, ``K_MODE``, ``K_MULTI_KEY_COMPOSE``
 
 Punctuation and symbols
 ^^^^^^^^^^^^^^^^^^^^^^^
 
-``SDLK_EXCLAIM``, ``SDLK_DBLAPOSTROPHE``, ``SDLK_HASH``, ``SDLK_DOLLAR``,
-``SDLK_PERCENT``, ``SDLK_AMPERSAND``, ``SDLK_APOSTROPHE``,
-``SDLK_LEFTPAREN``, ``SDLK_RIGHTPAREN``, ``SDLK_ASTERISK``, ``SDLK_PLUS``,
-``SDLK_COMMA``, ``SDLK_MINUS``, ``SDLK_PERIOD``, ``SDLK_SLASH``,
-``SDLK_COLON``, ``SDLK_SEMICOLON``, ``SDLK_LESS``, ``SDLK_EQUALS``,
-``SDLK_GREATER``, ``SDLK_QUESTION``, ``SDLK_AT``, ``SDLK_LEFTBRACKET``,
-``SDLK_BACKSLASH``, ``SDLK_RIGHTBRACKET``, ``SDLK_CARET``, ``SDLK_UNDERSCORE``,
-``SDLK_GRAVE``, ``SDLK_LEFTBRACE``, ``SDLK_PIPE``, ``SDLK_RIGHTBRACE``,
-``SDLK_TILDE``, ``SDLK_PLUSMINUS``, ``SDLK_DECIMALSEPARATOR``,
-``SDLK_THOUSANDSSEPARATOR``, ``SDLK_CURRENCYUNIT``, ``SDLK_CURRENCYSUBUNIT``,
-``SDLK_SEPARATOR``
+``K_EXCLAIM``, ``K_DBLAPOSTROPHE``, ``K_HASH``, ``K_DOLLAR``,
+``K_PERCENT``, ``K_AMPERSAND``, ``K_APOSTROPHE``,
+``K_LEFTPAREN``, ``K_RIGHTPAREN``, ``K_ASTERISK``, ``K_PLUS``,
+``K_COMMA``, ``K_MINUS``, ``K_PERIOD``, ``K_SLASH``,
+``K_COLON``, ``K_SEMICOLON``, ``K_LESS``, ``K_EQUALS``,
+``K_GREATER``, ``K_QUESTION``, ``K_AT``, ``K_LEFTBRACKET``,
+``K_BACKSLASH``, ``K_RIGHTBRACKET``, ``K_CARET``, ``K_UNDERSCORE``,
+``K_GRAVE``, ``K_LEFTBRACE``, ``K_PIPE``, ``K_RIGHTBRACE``,
+``K_TILDE``, ``K_PLUSMINUS``, ``K_DECIMALSEPARATOR``,
+``K_THOUSANDSSEPARATOR``, ``K_CURRENCYUNIT``, ``K_CURRENCYSUBUNIT``,
+``K_SEPARATOR``
 
 Keypad
 ^^^^^^
 
-``SDLK_KP_0`` – ``SDLK_KP_9``, ``SDLK_KP_00``, ``SDLK_KP_000``,
-``SDLK_KP_A`` – ``SDLK_KP_F``, ``SDLK_KP_AMPERSAND``, ``SDLK_KP_AT``,
-``SDLK_KP_BACKSPACE``, ``SDLK_KP_BINARY``, ``SDLK_KP_CLEAR``,
-``SDLK_KP_CLEARENTRY``, ``SDLK_KP_COLON``, ``SDLK_KP_COMMA``,
-``SDLK_KP_DBLAMPERSAND``, ``SDLK_KP_DBLVERTICALBAR``, ``SDLK_KP_DECIMAL``,
-``SDLK_KP_DIVIDE``, ``SDLK_KP_ENTER``, ``SDLK_KP_EQUALS``,
-``SDLK_KP_EQUALSAS400``, ``SDLK_KP_EXCLAM``, ``SDLK_KP_GREATER``,
-``SDLK_KP_HASH``, ``SDLK_KP_HEXADECIMAL``, ``SDLK_KP_LEFTBRACE``,
-``SDLK_KP_LEFTPAREN``, ``SDLK_KP_LESS``, ``SDLK_KP_MEMADD``,
-``SDLK_KP_MEMCLEAR``, ``SDLK_KP_MEMDIVIDE``, ``SDLK_KP_MEMMULTIPLY``,
-``SDLK_KP_MEMRECALL``, ``SDLK_KP_MEMSTORE``, ``SDLK_KP_MEMSUBTRACT``,
-``SDLK_KP_MINUS``, ``SDLK_KP_MULTIPLY``, ``SDLK_KP_OCTAL``,
-``SDLK_KP_PERCENT``, ``SDLK_KP_PERIOD``, ``SDLK_KP_PLUS``,
-``SDLK_KP_PLUSMINUS``, ``SDLK_KP_POWER``, ``SDLK_KP_RIGHTBRACE``,
-``SDLK_KP_RIGHTPAREN``, ``SDLK_KP_SPACE``, ``SDLK_KP_TAB``,
-``SDLK_KP_VERTICALBAR``, ``SDLK_KP_XOR``
+``K_KP_0`` – ``K_KP_9``, ``K_KP_00``, ``K_KP_000``,
+``K_KP_A`` – ``K_KP_F``, ``K_KP_AMPERSAND``, ``K_KP_AT``,
+``K_KP_BACKSPACE``, ``K_KP_BINARY``, ``K_KP_CLEAR``,
+``K_KP_CLEARENTRY``, ``K_KP_COLON``, ``K_KP_COMMA``,
+``K_KP_DBLAMPERSAND``, ``K_KP_DBLVERTICALBAR``, ``K_KP_DECIMAL``,
+``K_KP_DIVIDE``, ``K_KP_ENTER``, ``K_KP_EQUALS``,
+``K_KP_EQUALSAS400``, ``K_KP_EXCLAM``, ``K_KP_GREATER``,
+``K_KP_HASH``, ``K_KP_HEXADECIMAL``, ``K_KP_LEFTBRACE``,
+``K_KP_LEFTPAREN``, ``K_KP_LESS``, ``K_KP_MEMADD``,
+``K_KP_MEMCLEAR``, ``K_KP_MEMDIVIDE``, ``K_KP_MEMMULTIPLY``,
+``K_KP_MEMRECALL``, ``K_KP_MEMSTORE``, ``K_KP_MEMSUBTRACT``,
+``K_KP_MINUS``, ``K_KP_MULTIPLY``, ``K_KP_OCTAL``,
+``K_KP_PERCENT``, ``K_KP_PERIOD``, ``K_KP_PLUS``,
+``K_KP_PLUSMINUS``, ``K_KP_POWER``, ``K_KP_RIGHTBRACE``,
+``K_KP_RIGHTPAREN``, ``K_KP_SPACE``, ``K_KP_TAB``,
+``K_KP_VERTICALBAR``, ``K_KP_XOR``
 
 Media and system
 ^^^^^^^^^^^^^^^^
 
-``SDLK_MEDIA_PLAY``, ``SDLK_MEDIA_PAUSE``, ``SDLK_MEDIA_PLAY_PAUSE``,
-``SDLK_MEDIA_STOP``, ``SDLK_MEDIA_NEXT_TRACK``, ``SDLK_MEDIA_PREVIOUS_TRACK``,
-``SDLK_MEDIA_FAST_FORWARD``, ``SDLK_MEDIA_REWIND``, ``SDLK_MEDIA_RECORD``,
-``SDLK_MEDIA_EJECT``, ``SDLK_MEDIA_SELECT``, ``SDLK_MUTE``,
-``SDLK_VOLUMEDOWN``, ``SDLK_VOLUMEUP``, ``SDLK_CHANNEL_INCREMENT``,
-``SDLK_CHANNEL_DECREMENT``, ``SDLK_POWER``, ``SDLK_SLEEP``, ``SDLK_WAKE``
+``K_MEDIA_PLAY``, ``K_MEDIA_PAUSE``, ``K_MEDIA_PLAY_PAUSE``,
+``K_MEDIA_STOP``, ``K_MEDIA_NEXT_TRACK``, ``K_MEDIA_PREVIOUS_TRACK``,
+``K_MEDIA_FAST_FORWARD``, ``K_MEDIA_REWIND``, ``K_MEDIA_RECORD``,
+``K_MEDIA_EJECT``, ``K_MEDIA_SELECT``, ``K_MUTE``,
+``K_VOLUMEDOWN``, ``K_VOLUMEUP``, ``K_CHANNEL_INCREMENT``,
+``K_CHANNEL_DECREMENT``, ``K_POWER``, ``K_SLEEP``, ``K_WAKE``
 
 Application control and misc
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``SDLK_AC_BACK``, ``SDLK_AC_BOOKMARKS``, ``SDLK_AC_CLOSE``, ``SDLK_AC_EXIT``,
-``SDLK_AC_FORWARD``, ``SDLK_AC_HOME``, ``SDLK_AC_NEW``, ``SDLK_AC_OPEN``,
-``SDLK_AC_PRINT``, ``SDLK_AC_PROPERTIES``, ``SDLK_AC_REFRESH``,
-``SDLK_AC_SAVE``, ``SDLK_AC_SEARCH``, ``SDLK_AC_STOP``, ``SDLK_AGAIN``,
-``SDLK_ALTERASE``, ``SDLK_APPLICATION``, ``SDLK_CALL``, ``SDLK_CANCEL``,
-``SDLK_CLEARAGAIN``, ``SDLK_COPY``, ``SDLK_CRSEL``, ``SDLK_CUT``,
-``SDLK_ENDCALL``, ``SDLK_EXECUTE``, ``SDLK_EXSEL``, ``SDLK_FIND``,
-``SDLK_FRONT``, ``SDLK_HELP``, ``SDLK_MENU``, ``SDLK_OPER``, ``SDLK_OUT``,
-``SDLK_PASTE``, ``SDLK_SELECT``, ``SDLK_SOFTLEFT``, ``SDLK_SOFTRIGHT``,
-``SDLK_STOP``, ``SDLK_SYSREQ``, ``SDLK_UNDO``
+``K_AC_BACK``, ``K_AC_BOOKMARKS``, ``K_AC_CLOSE``, ``K_AC_EXIT``,
+``K_AC_FORWARD``, ``K_AC_HOME``, ``K_AC_NEW``, ``K_AC_OPEN``,
+``K_AC_PRINT``, ``K_AC_PROPERTIES``, ``K_AC_REFRESH``,
+``K_AC_SAVE``, ``K_AC_SEARCH``, ``K_AC_STOP``, ``K_AGAIN``,
+``K_ALTERASE``, ``K_APPLICATION``, ``K_CALL``, ``K_CANCEL``,
+``K_CLEARAGAIN``, ``K_COPY``, ``K_CRSEL``, ``K_CUT``,
+``K_ENDCALL``, ``K_EXECUTE``, ``K_EXSEL``, ``K_FIND``,
+``K_FRONT``, ``K_HELP``, ``K_MENU``, ``K_OPER``, ``K_OUT``,
+``K_PASTE``, ``K_SELECT``, ``K_SOFTLEFT``, ``K_SOFTRIGHT``,
+``K_STOP``, ``K_SYSREQ``, ``K_UNDO``
 
 Satellite-module constants
 --------------------------

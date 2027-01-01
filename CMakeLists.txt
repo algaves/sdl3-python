@@ -4,28 +4,54 @@ project(sdl3-python C)
 # For clang-tidy / IDE tooling: emits compile_commands.json in the build dir.
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+find_package(Python COMPONENTS Interpreter Development.Module QUIET)
+
 if(NOT PYTHON_EXECUTABLE)
-  set(PYTHON_EXECUTABLE python3)
+  if(Python_EXECUTABLE)
+    set(PYTHON_EXECUTABLE "${Python_EXECUTABLE}")
+  else()
+    set(PYTHON_EXECUTABLE python3)
+  endif()
 endif()
 if(NOT PYTHON_INCLUDE_DIR)
-  execute_process(
-    COMMAND "${PYTHON_EXECUTABLE}" -c "import sysconfig; print(sysconfig.get_path('include'))"
-    OUTPUT_VARIABLE PYTHON_INCLUDE_DIR
-    OUTPUT_STRIP_TRAILING_WHITESPACE
-  )
+  if(Python_INCLUDE_DIRS)
+    set(PYTHON_INCLUDE_DIR "${Python_INCLUDE_DIRS}")
+  else()
+    execute_process(
+      COMMAND "${PYTHON_EXECUTABLE}" -c "import sysconfig; print(sysconfig.get_path('include'))"
+      OUTPUT_VARIABLE PYTHON_INCLUDE_DIR
+      OUTPUT_STRIP_TRAILING_WHITESPACE
+    )
+  endif()
 endif()
 if(NOT EXT_SUFFIX)
-  set(EXT_SUFFIX ".so")
+  if(Python_SOABI)
+    if(WIN32)
+      set(EXT_SUFFIX ".${Python_SOABI}.pyd")
+    else()
+      set(EXT_SUFFIX ".${Python_SOABI}.so")
+    endif()
+  else()
+    execute_process(
+      COMMAND "${PYTHON_EXECUTABLE}" -c "import sysconfig; print(sysconfig.get_config_var('EXT_SUFFIX') or '.so')"
+      OUTPUT_VARIABLE EXT_SUFFIX
+      OUTPUT_STRIP_TRAILING_WHITESPACE
+    )
+  endif()
 endif()
 
-execute_process(
-  COMMAND "${PYTHON_EXECUTABLE}" -c "import sys; print('%d.%d.%d' % sys.version_info[:3])"
-  OUTPUT_VARIABLE PYTHON_VERSION
-  OUTPUT_STRIP_TRAILING_WHITESPACE
-  RESULT_VARIABLE PYTHON_VERSION_RESULT
-)
-if(NOT PYTHON_VERSION_RESULT EQUAL 0)
-  message(FATAL_ERROR "Could not determine the running Python version")
+if(Python_VERSION)
+  set(PYTHON_VERSION "${Python_VERSION}")
+else()
+  execute_process(
+    COMMAND "${PYTHON_EXECUTABLE}" -c "import sys; print('%d.%d.%d' % sys.version_info[:3])"
+    OUTPUT_VARIABLE PYTHON_VERSION
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    RESULT_VARIABLE PYTHON_VERSION_RESULT
+  )
+  if(NOT PYTHON_VERSION_RESULT EQUAL 0)
+    message(FATAL_ERROR "Could not determine the running Python version")
+  endif()
 endif()
 
 # Numeric encoding: major * 100 + minor, e.g. 3.8 -> 308, 3.14 -> 314.
@@ -43,7 +69,9 @@ elseif(UNIX)
   set(PYSDL3_OS_DEFINE PYSDL3_OS_UNIX)
 endif()
 
-if(EXISTS "${PYTHON_INCLUDE_DIR}/Python.h")
+if(Python_Development.Module_FOUND AND Python_INCLUDE_DIRS)
+  set(PYTHON_HEADER_DIR "${Python_INCLUDE_DIRS}")
+elseif(EXISTS "${PYTHON_INCLUDE_DIR}/Python.h")
   set(PYTHON_HEADER_DIR "${PYTHON_INCLUDE_DIR}")
 else()
   # Keyed by interpreter version: a reused build dir must never pick up another
@@ -92,6 +120,17 @@ FetchContent_Declare(
   URL https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz
 )
 FetchContent_MakeAvailable(SDL3)
+
+if(EMSCRIPTEN)
+  # Safe defaults for Pyodide/Emscripten builds.
+  set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+  if(NOT DEFINED PYSDL3_WITH_NET)
+    set(PYSDL3_WITH_NET OFF CACHE BOOL "Build the sdl3.net module (SDL3_net)" FORCE)
+  endif()
+  if(NOT DEFINED PYSDL3_WITH_SHADERCROSS)
+    set(PYSDL3_WITH_SHADERCROSS OFF CACHE BOOL "Build the sdl3.shadercross module (SDL_shadercross)" FORCE)
+  endif()
+endif()
 
 # Satellite libraries: built statically and linked into the same extension so
 # they share the single SDL3 instance (SDL state is process-global). Each can
@@ -223,7 +262,9 @@ endif()
 file(GLOB SDL3_NATIVE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/native/*.c")
 add_library(pysdl3 MODULE ${SDL3_NATIVE_SOURCES})
 target_include_directories(pysdl3 PRIVATE "${PYTHON_HEADER_DIR}")
-if(WIN32)
+if(Python_Development.Module_FOUND)
+  target_link_libraries(pysdl3 PRIVATE Python::Module)
+elseif(WIN32)
   execute_process(
     COMMAND "${PYTHON_EXECUTABLE}" -c "import os, sys; print(os.path.join(sys.base_prefix, 'libs'))"
     OUTPUT_VARIABLE PYTHON_LIBS_DIR
@@ -271,9 +312,13 @@ set_target_properties(pysdl3 PROPERTIES
   C_STANDARD 11
   C_STANDARD_REQUIRED ON
 )
-# setup.py points CMAKE_LIBRARY_OUTPUT_DIRECTORY at its build temp and copies
-# the built module from there. On Windows a MODULE target is a DLL (runtime
-# output), and multi-config generators append a configuration subdirectory to
+# Install the compiled extension directly into the sdl3 package directory for
+# scikit-build-core wheels.
+install(TARGETS pysdl3 LIBRARY DESTINATION sdl3 RUNTIME DESTINATION sdl3)
+
+# Standalone CMake / custom callers can point CMAKE_LIBRARY_OUTPUT_DIRECTORY at
+# a build temp dir. On Windows a MODULE target is a DLL (runtime output), and
+# multi-config generators append a configuration subdirectory to
 # CMAKE_*_OUTPUT_DIRECTORY unless the per-config property is set, so pin every
 # output path to the requested directory explicitly.
 if(CMAKE_LIBRARY_OUTPUT_DIRECTORY)

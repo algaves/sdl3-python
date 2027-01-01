@@ -226,8 +226,8 @@ def step_physics(state: GameState, dt: float, beeper: Beeper, to_score: int) -> 
 
 
 def move_paddles(state: GameState, held: frozenset[int], dt: float) -> None:
-    left_up = sdl3.SDLK_W in held
-    left_down = sdl3.SDLK_S in held
+    left_up = sdl3.K_W in held
+    left_down = sdl3.K_S in held
     if left_up != left_down:
         state.left_y += -PADDLE_SPEED * dt if left_up else PADDLE_SPEED * dt
         state.left_y = max(0.0, min(state.left_y, FIELD_H - PADDLE_H))
@@ -247,16 +247,16 @@ def handle_events(state: GameState) -> bool:
         if event.type == sdl3.EVENT_QUIT:
             running = False
         elif event.type == sdl3.EVENT_KEY_DOWN:
-            if event.key == sdl3.SDLK_ESCAPE:
+            if event.key == sdl3.K_ESCAPE:
                 running = False
-            elif event.key == sdl3.SDLK_SPACE:
+            elif event.key == sdl3.K_SPACE:
                 if state.game_over:
                     reset_match(state)
                 elif state.serving:
                     launch_ball_toward(state, state.serve_dir)
                 else:
                     state.paused = not state.paused
-            elif event.key == sdl3.SDLK_R:
+            elif event.key == sdl3.K_R:
                 reset_match(state)
     return running
 

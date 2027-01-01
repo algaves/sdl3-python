@@ -309,14 +309,15 @@ Joystick_new(PyTypeObject *type, PyObject *Py_UNUSED(args), PyObject *Py_UNUSED(
 }
 
 static int
-Joystick_init(PyObject *self_obj, PyObject *args, PyObject *Py_UNUSED(kwds))
+Joystick_init(PyObject *self_obj, PyObject *args, PyObject *kwds)
 {
     ModuleState *st = pysdl3_state(self_obj);
     if (!st) {
         return -1;
     }
+    static char *kwlist[] = {"instance_id", NULL};
     unsigned int instance_id;
-    if (!PyArg_ParseTuple(args, "I:Joystick", &instance_id)) {
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "I:Joystick", kwlist, &instance_id)) {
         return -1;
     }
     JoystickObject *self = (JoystickObject *)self_obj;
@@ -467,14 +468,15 @@ PyDoc_STRVAR(Joystick_get_axis_doc,
              "get_axis(axis: int) -> int\n\nReturn the current value of an axis.");
 
 static PyObject *
-Joystick_get_axis(PyObject *self_obj, PyObject *args)
+Joystick_get_axis(PyObject *self_obj, PyObject *args, PyObject *kwds)
 {
     ModuleState *st = pysdl3_state(self_obj);
     if (!st) {
         return NULL;
     }
+    static char *kwlist[] = {"axis", NULL};
     int axis;
-    if (!PyArg_ParseTuple(args, "i:get_axis", &axis)) {
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "i:get_axis", kwlist, &axis)) {
         return NULL;
     }
     long value = 0;
@@ -510,14 +512,15 @@ PyDoc_STRVAR(Joystick_get_button_doc,
              "get_button(button: int) -> bool\n\nReturn whether a button is pressed.");
 
 static PyObject *
-Joystick_get_button(PyObject *self_obj, PyObject *args)
+Joystick_get_button(PyObject *self_obj, PyObject *args, PyObject *kwds)
 {
     ModuleState *st = pysdl3_state(self_obj);
     if (!st) {
         return NULL;
     }
+    static char *kwlist[] = {"button", NULL};
     int button;
-    if (!PyArg_ParseTuple(args, "i:get_button", &button)) {
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "i:get_button", kwlist, &button)) {
         return NULL;
     }
     long value = 0;
@@ -635,8 +638,10 @@ Joystick_get_buttons(PyObject *self_obj, void *Py_UNUSED(closure))
 }
 
 static PyMethodDef Joystick_methods[] = {
-    {"get_axis", Joystick_get_axis, METH_VARARGS, Joystick_get_axis_doc},
-    {"get_button", Joystick_get_button, METH_VARARGS, Joystick_get_button_doc},
+    {"get_axis", (PyCFunction)(void (*)(void))Joystick_get_axis, METH_VARARGS | METH_KEYWORDS,
+     Joystick_get_axis_doc},
+    {"get_button", (PyCFunction)(void (*)(void))Joystick_get_button, METH_VARARGS | METH_KEYWORDS,
+     Joystick_get_button_doc},
     {"close", Joystick_close, METH_NOARGS, Joystick_close_doc},
     {"__enter__", Joystick_enter, METH_NOARGS, Joystick_enter_doc},
     {"__exit__", Joystick_exit, METH_VARARGS, Joystick_exit_doc},
@@ -673,14 +678,15 @@ Gamepad_new(PyTypeObject *type, PyObject *Py_UNUSED(args), PyObject *Py_UNUSED(k
 }
 
 static int
-Gamepad_init(PyObject *self_obj, PyObject *args, PyObject *Py_UNUSED(kwds))
+Gamepad_init(PyObject *self_obj, PyObject *args, PyObject *kwds)
 {
     ModuleState *st = pysdl3_state(self_obj);
     if (!st) {
         return -1;
     }
+    static char *kwlist[] = {"instance_id", NULL};
     unsigned int instance_id;
-    if (!PyArg_ParseTuple(args, "I:Gamepad", &instance_id)) {
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "I:Gamepad", kwlist, &instance_id)) {
         return -1;
     }
     GamepadObject *self = (GamepadObject *)self_obj;
@@ -756,14 +762,15 @@ PyDoc_STRVAR(Gamepad_get_axis_doc,
              "get_axis(axis: int) -> int\n\nReturn the current value of a gamepad axis.");
 
 static PyObject *
-Gamepad_get_axis(PyObject *self_obj, PyObject *args)
+Gamepad_get_axis(PyObject *self_obj, PyObject *args, PyObject *kwds)
 {
     ModuleState *st = pysdl3_state(self_obj);
     if (!st) {
         return NULL;
     }
+    static char *kwlist[] = {"axis", NULL};
     int axis;
-    if (!PyArg_ParseTuple(args, "i:get_axis", &axis)) {
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "i:get_axis", kwlist, &axis)) {
         return NULL;
     }
     long value = 0;
@@ -789,14 +796,15 @@ PyDoc_STRVAR(Gamepad_get_button_doc,
              "get_button(button: int) -> bool\n\nReturn whether a gamepad button is pressed.");
 
 static PyObject *
-Gamepad_get_button(PyObject *self_obj, PyObject *args)
+Gamepad_get_button(PyObject *self_obj, PyObject *args, PyObject *kwds)
 {
     ModuleState *st = pysdl3_state(self_obj);
     if (!st) {
         return NULL;
     }
+    static char *kwlist[] = {"button", NULL};
     int button;
-    if (!PyArg_ParseTuple(args, "i:get_button", &button)) {
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "i:get_button", kwlist, &button)) {
         return NULL;
     }
     long value = 0;
@@ -905,8 +913,10 @@ Gamepad_get_buttons(PyObject *self_obj, void *Py_UNUSED(closure))
 }
 
 static PyMethodDef Gamepad_methods[] = {
-    {"get_axis", Gamepad_get_axis, METH_VARARGS, Gamepad_get_axis_doc},
-    {"get_button", Gamepad_get_button, METH_VARARGS, Gamepad_get_button_doc},
+    {"get_axis", (PyCFunction)(void (*)(void))Gamepad_get_axis, METH_VARARGS | METH_KEYWORDS,
+     Gamepad_get_axis_doc},
+    {"get_button", (PyCFunction)(void (*)(void))Gamepad_get_button, METH_VARARGS | METH_KEYWORDS,
+     Gamepad_get_button_doc},
     {"close", Gamepad_close, METH_NOARGS, Gamepad_close_doc},
     {"__enter__", Gamepad_enter, METH_NOARGS, Gamepad_enter_doc},
     {"__exit__", Gamepad_exit, METH_VARARGS, Gamepad_exit_doc},

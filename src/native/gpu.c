@@ -396,12 +396,43 @@ static PyMethodDef Device_methods[] = {
 static PyGetSetDef Device_getset[] = {{"driver", Device_get_driver, NULL, Device_driver_doc, NULL},
                                       {NULL, NULL, NULL, NULL, NULL}};
 
+static PyObject *
+Device_repr(PyObject *self_obj)
+{
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    char name[64] = "";
+    const char *errmsg = NULL;
+    PYSDL3_LOCK(st);
+    SDL_GPUDevice *dev = gpu_device_ptr(st, self_obj, &errmsg);
+    if (dev) {
+        const char *s = SDL_GetGPUDeviceDriver(dev);
+        if (s) {
+            SDL_strlcpy(name, s, sizeof name);
+        }
+    }
+    PYSDL3_UNLOCK(st);
+    if (errmsg) {
+        return PyUnicode_FromString("<Device closed>");
+    }
+    PyObject *name_obj = PyUnicode_FromString(name);
+    if (!name_obj) {
+        return NULL;
+    }
+    PyObject *result = PyUnicode_FromFormat("<Device driver=%R>", name_obj);
+    Py_DECREF(name_obj);
+    return result;
+}
+
 static PyType_Slot Device_slots[] = {
     {Py_tp_doc, (void *)"Device(shader_formats=..., debug=False, name=None)\n\nAn SDL3 GPU device. "
                         "Supports the context manager protocol."},
     {Py_tp_new, Device_new},
     {Py_tp_init, Device_init},
     {Py_tp_dealloc, Device_dealloc},
+    {Py_tp_repr, Device_repr},
     {Py_tp_methods, Device_methods},
     {Py_tp_getset, Device_getset},
     {0, NULL},
@@ -515,10 +546,31 @@ static PyMethodDef Shader_methods[] = {{"close", Shader_close, METH_NOARGS, Shad
                                        {"__exit__", Shader_exit, METH_VARARGS, Shader_exit_doc},
                                        {NULL, NULL, 0, NULL}};
 
+static PyObject *
+Shader_repr(PyObject *self_obj)
+{
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    bool open = false;
+    PYSDL3_LOCK(st);
+    GpuShaderObject *s = (GpuShaderObject *)self_obj;
+    if (s->gen == st->generation && s->shader && s->device) {
+        const char *ignored = NULL;
+        if (gpu_device_ptr(st, s->device, &ignored)) {
+            open = true;
+        }
+    }
+    PYSDL3_UNLOCK(st);
+    return PyUnicode_FromString(open ? "<Shader open>" : "<Shader closed>");
+}
+
 static PyType_Slot Shader_slots[] = {
     {Py_tp_doc, (void *)"A GPU shader object owned by a Device."},
     {Py_tp_new, Shader_new},
     {Py_tp_dealloc, Shader_dealloc},
+    {Py_tp_repr, Shader_repr},
     {Py_tp_methods, Shader_methods},
     {0, NULL},
 };
@@ -602,14 +654,71 @@ gpu_supports_shader_formats(PyObject *module, PyObject *args, PyObject *kwds)
     return PyBool_FromLong(supported);
 }
 
-static void
+static int
 gpu_add_const(PyObject *m, const char *name, unsigned long long value)
 {
     PyObject *v = PyLong_FromUnsignedLongLong(value);
-    if (v) {
-        (void)PyModule_AddObjectRef(m, name, v);
-        Py_DECREF(v);
+    if (!v) {
+        return -1;
     }
+    int rc = PyModule_AddObjectRef(m, name, v);
+    Py_DECREF(v);
+    return rc;
+}
+
+PyDoc_STRVAR(gpu_get_drivers_doc,
+             "get_drivers() -> list[str]\n\nReturn a list of all available GPU driver names.");
+
+static PyObject *
+gpu_get_drivers(PyObject *module, PyObject *Py_UNUSED(ignored))
+{
+    ModuleState *st = pysdl3_state_from_module(module);
+    if (!st) {
+        return NULL;
+    }
+    typedef char GpuDriverName[64];
+    GpuDriverName stack_names[16];
+    GpuDriverName *names = stack_names;
+    int n = 0;
+    PYSDL3_LOCK(st);
+    n = SDL_GetNumGPUDrivers();
+    if (n > 0) {
+        if (n > 16) {
+            names = (GpuDriverName *)SDL_calloc((size_t)n, sizeof(*names));
+        }
+        if (names) {
+            for (int i = 0; i < n; i++) {
+                const char *s = SDL_GetGPUDriver(i);
+                SDL_strlcpy(names[i], s ? s : "", sizeof(names[i]));
+            }
+        }
+    }
+    PYSDL3_UNLOCK(st);
+    if (n > 0 && !names) {
+        return PyErr_NoMemory();
+    }
+    PyObject *list = PyList_New(n > 0 ? n : 0);
+    if (!list) {
+        if (names != stack_names) {
+            SDL_free(names);
+        }
+        return NULL;
+    }
+    for (int i = 0; i < n; i++) {
+        PyObject *item = PyUnicode_FromString(names[i]);
+        if (!item) {
+            Py_DECREF(list);
+            if (names != stack_names) {
+                SDL_free(names);
+            }
+            return NULL;
+        }
+        PyList_SET_ITEM(list, i, item);
+    }
+    if (names != stack_names) {
+        SDL_free(names);
+    }
+    return list;
 }
 
 int
@@ -635,18 +744,21 @@ sdl_gpu_module(PyObject *m)
         {"get_num_drivers", gpu_get_num_drivers, METH_NOARGS, gpu_get_num_drivers_doc},
         {"get_driver", (PyCFunction)(void (*)(void))gpu_get_driver, METH_VARARGS | METH_KEYWORDS,
          gpu_get_driver_doc},
+        {"get_drivers", gpu_get_drivers, METH_NOARGS, gpu_get_drivers_doc},
         {"supports_shader_formats", (PyCFunction)(void (*)(void))gpu_supports_shader_formats,
          METH_VARARGS | METH_KEYWORDS, gpu_supports_shader_formats_doc},
         {NULL, NULL, 0, NULL}};
     if (PyModule_AddFunctions(m, gpu_methods) < 0) {
         return -1;
     }
-    gpu_add_const(m, "GPU_SHADERFORMAT_SPIRV", SDL_GPU_SHADERFORMAT_SPIRV);
-    gpu_add_const(m, "GPU_SHADERFORMAT_DXBC", SDL_GPU_SHADERFORMAT_DXBC);
-    gpu_add_const(m, "GPU_SHADERFORMAT_DXIL", SDL_GPU_SHADERFORMAT_DXIL);
-    gpu_add_const(m, "GPU_SHADERFORMAT_MSL", SDL_GPU_SHADERFORMAT_MSL);
-    gpu_add_const(m, "GPU_SHADERFORMAT_METALLIB", SDL_GPU_SHADERFORMAT_METALLIB);
-    gpu_add_const(m, "GPUSHADERSTAGE_VERTEX", SDL_GPU_SHADERSTAGE_VERTEX);
-    gpu_add_const(m, "GPUSHADERSTAGE_FRAGMENT", SDL_GPU_SHADERSTAGE_FRAGMENT);
+    if (gpu_add_const(m, "GPU_SHADERFORMAT_SPIRV", SDL_GPU_SHADERFORMAT_SPIRV) < 0 ||
+        gpu_add_const(m, "GPU_SHADERFORMAT_DXBC", SDL_GPU_SHADERFORMAT_DXBC) < 0 ||
+        gpu_add_const(m, "GPU_SHADERFORMAT_DXIL", SDL_GPU_SHADERFORMAT_DXIL) < 0 ||
+        gpu_add_const(m, "GPU_SHADERFORMAT_MSL", SDL_GPU_SHADERFORMAT_MSL) < 0 ||
+        gpu_add_const(m, "GPU_SHADERFORMAT_METALLIB", SDL_GPU_SHADERFORMAT_METALLIB) < 0 ||
+        gpu_add_const(m, "GPUSHADERSTAGE_VERTEX", SDL_GPU_SHADERSTAGE_VERTEX) < 0 ||
+        gpu_add_const(m, "GPUSHADERSTAGE_FRAGMENT", SDL_GPU_SHADERSTAGE_FRAGMENT) < 0) {
+        return -1;
+    }
     return PyModule_AddObjectRef(m, "_gpu_available", Py_True);
 }

@@ -125,7 +125,7 @@ def test_get_keyboard_state() -> None:
     assert isinstance(keys, set)
     assert all(isinstance(key, int) for key in keys)
     # The dummy video driver never reports pressed keys.
-    assert sdl3.SDLK_ESCAPE not in keys
+    assert sdl3.K_ESCAPE not in keys
 
 
 def test_devices() -> None:
@@ -190,12 +190,12 @@ def test_sdl_error() -> None:
 
 
 def test_key_constants() -> None:
-    assert sdl3.SDLK_ESCAPE == 27
-    assert sdl3.SDLK_RETURN == 13
-    assert sdl3.SDLK_SPACE == 32
-    assert sdl3.SDLK_A == 97  # letter keys use uppercase names
-    assert sdl3.SDLK_F1 == 0x4000003A
-    assert sum(1 for name in dir(sdl3) if name.startswith("SDLK_")) >= 250
+    assert sdl3.K_ESCAPE == 27
+    assert sdl3.K_RETURN == 13
+    assert sdl3.K_SPACE == 32
+    assert sdl3.K_A == 97  # letter keys use uppercase names
+    assert sdl3.K_F1 == 0x4000003A
+    assert sum(1 for name in dir(sdl3) if name.startswith("K_")) >= 250
 
 
 def test_private_extension_module_hidden() -> None:

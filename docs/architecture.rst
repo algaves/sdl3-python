@@ -23,7 +23,11 @@ Native sources live in ``src/native/``:
 * ``surface.c`` — ``Surface`` and ``Texture`` wrapper types
 * ``audio.c`` — ``AudioDevice``
 * ``joystick.c`` — ``Joystick``, ``Gamepad``, ``get_joysticks``, ``get_gamepads``
-* ``keycodes.c`` — the ``SDLK_*`` key code constants
+* ``keyboard.c`` — ``get_keyboard_state``
+* ``keycodes.c`` — the ``K_*`` key code constants
+* ``iostream.c`` — ``IOStream`` (synchronous file-like wrapper over ``SDL_IOStream``)
+* ``asyncio.c`` — ``sdl3.asyncio`` native backing (``AsyncIO``, ``AsyncIOQueue``,
+  ``load_file``)
 * ``image.c`` — ``sdl3.image`` (SDL3_image)
 * ``ttf.c`` — ``sdl3.ttf`` (``Font``, SDL3_ttf)
 * ``mixer.c`` — ``sdl3.mixer`` (``Mixer``, ``Audio``, ``Track``, SDL3_mixer)
@@ -34,9 +38,11 @@ Native sources live in ``src/native/``:
 * ``module.c`` — module definition and type registration
 
 Satellite Python wrappers live alongside the native package initializer as
-``src/sdl3/{image,ttf,mixer,net,gpu,shadercross}.py``; each re-exports the
+``src/sdl3/{image,ttf,mixer,net,gpu,shadercross,asyncio}.py``; each re-exports the
 symbols implemented by the same compiled initializer and raises a clear
-``ImportError`` when the corresponding ``PYSDL3_HAS_*`` build flag is absent.
+``ImportError`` when the corresponding ``PYSDL3_HAS_*`` build flag is absent
+(with ``src/sdl3/asyncio.py`` also providing the ``async``/``await`` helpers on
+top of ``asyncio.c``).
 The raw satellite backing names are removed from the ``sdl3`` namespace after
 the wrappers are loaded, so the public API is ``sdl3.image`` etc. rather than
 flat ``sdl3.image_load``-style names.
@@ -98,14 +104,15 @@ via ``Py_mod_multiple_interpreters`` because SDL is process-global.
 Build flow
 ----------
 
-``setup.py`` defines a custom ``setuptools`` ``build_ext`` that invokes CMake.
-CMake fetches SDL3 3.4.22 with ``FetchContent`` and builds it statically,
-together with the default satellite libraries (SDL3_image 3.4.10,
-SDL3_ttf 3.2.2, SDL3_mixer 3.2.6, SDL3_net 3.2.0). These share the single
-static SDL3 instance and are linked into one native package initializer placed
-in ``src/sdl3/`` as ``__init__<EXT_SUFFIX>`` (for example
-``__init__.cpython-314-x86_64-linux-gnu.so``). SDL3_image and SDL3_ttf use system
-libpng and FreeType (``SDL*_VENDORED=OFF``); SDL3_mixer is built without
+In ``2026a2`` (#6), the build backend migrated from ``setuptools``/``setup.py``
+to ``scikit-build-core``, which invokes CMake directly from
+``pyproject.toml``. CMake fetches SDL3 3.4.22 with ``FetchContent`` and builds
+it statically, together with the default satellite libraries (SDL3_image
+3.4.10, SDL3_ttf 3.2.2, SDL3_mixer 3.2.6, SDL3_net 3.2.0). These share the
+single static SDL3 instance and are linked into one native package initializer
+placed in ``src/sdl3/`` as ``__init__<EXT_SUFFIX>`` (for example
+``__init__.cpython-314-x86_64-linux-gnu.so``). SDL3_image and SDL3_ttf use
+system libpng and FreeType (``SDL*_VENDORED=OFF``); SDL3_mixer is built without
 external codec libraries; SDL3_net has no external dependencies. If
 ``Python.h`` is missing, the build fetches the CPython headers automatically.
 

@@ -7,21 +7,24 @@
 ![Docs](https://img.shields.io/badge/docs-sphinx-blue?style=flat-square)
 ![License](https://img.shields.io/badge/license-Zlib-green?style=flat-square)
 
-Python 3.8+ bindings for SDL3 3.4 (`import sdl3`).
+Python 3.8–3.15 bindings for **SDL 3.4**, built as a lightweight native package (`import sdl3`) with free-threading support and `asyncio` file I/O.
 
-## Install
+## Features
+
+- **Core SDL3:** windows, events, 2D rendering, surfaces, textures, audio, keyboard (`K_*`), joystick/gamepad, and `IOStream`.
+- **Async I/O:** `sdl3.asyncio` backed by `SDL_AsyncIO` (`pump()` and automatic modes).
+- **Satellite modules:** `sdl3.image`, `sdl3.ttf`, `sdl3.mixer`, `sdl3.net`, `sdl3.gpu`, and opt-in `sdl3.shadercross`.
+- **Modern Python:** type stubs (`mypy --strict`), `os.PathLike` support, optional context managers, and CPython 3.13t–3.15t free-threading.
+
+## Installation
 
 ```sh
 pip install sdl3-python
 ```
 
-To build from source, a C11 compiler, CMake 3.16+, and development headers for
-libpng and FreeType are required. SDL3 3.4.22 and the default satellite
-libraries are downloaded and built statically via CMake:
+Precompiled wheels are published for **Windows** (`x86` 3.8–3.15, `AMD64` 3.8–3.15, `ARM64` 3.11–3.15) and **Linux `aarch64`** (3.10–3.15). On Linux `x86_64`/musl and macOS, `pip` builds from source via CMake and `scikit-build-core`.
 
-```sh
-pip install -e .
-```
+See the [installation guide](https://algaves.github.io/sdl3-python/install.html) for system dependencies and source builds.
 
 ## Quickstart
 
@@ -36,7 +39,7 @@ running = True
 while running:
     for event in sdl3.poll_events():
         if event.type == sdl3.EVENT_QUIT or (
-            event.type == sdl3.EVENT_KEY_DOWN and event.key == sdl3.SDLK_ESCAPE
+            event.type == sdl3.EVENT_KEY_DOWN and event.key == sdl3.K_ESCAPE
         ):
             running = False
 
@@ -49,22 +52,26 @@ window.close()
 sdl3.quit()
 ```
 
-Runnable demos for every module live in `examples/`.
+## Documentation & Examples
+
+- **Documentation:** https://algaves.github.io/sdl3-python/
+- **Examples:** [`examples/`](https://github.com/algaves/sdl3-python/tree/main/examples) (runnable scripts for every module, plus Pong)
+- **Issues & Roadmap:** [GitHub Issues](https://github.com/algaves/sdl3-python/issues) · [Roadmap](https://algaves.github.io/sdl3-python/roadmap.html)
 
 ## Development
 
 ```sh
-ruff check .
-mypy
+pip install --no-build-isolation -e ".[dev]"
+ruff check src/ tests/ examples/
+mypy src/sdl3
 pytest
-make -C docs html        # build Sphinx docs (uses .venv-docs)
-make -C docs livehtml    # live-reload preview at http://127.0.0.1:8000
+make -C docs livehtml    # http://127.0.0.1:8000
 ```
-
-See `docs/architecture.rst` and `docs/development.rst` for internals, C tooling
-(`clang-format` / `clang-tidy`), compatibility macros, and free-threading
-details.
 
 ## License
 
-[Zlib](LICENSE.md)
+Licensed under the [Zlib License](https://github.com/algaves/sdl3-python/blob/main/LICENSE.md).
+
+---
+
+*Development @ Algaves 2026*

@@ -132,14 +132,15 @@ PyDoc_STRVAR(AudioDevice_queue_doc,
              "queue(data: bytes-like) -> None\n\nQueue audio data for playback.");
 
 static PyObject *
-AudioDevice_queue(PyObject *self_obj, PyObject *args)
+AudioDevice_queue(PyObject *self_obj, PyObject *args, PyObject *kwds)
 {
     ModuleState *st = pysdl3_state(self_obj);
     if (!st) {
         return NULL;
     }
+    static char *kwlist[] = {"data", NULL};
     Py_buffer view;
-    if (!PyArg_ParseTuple(args, "y*:queue", &view)) {
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "y*:queue", kwlist, &view)) {
         return NULL;
     }
     if (view.len > INT_MAX) {
@@ -286,7 +287,8 @@ AudioDevice_get_channels(PyObject *self_obj, void *Py_UNUSED(closure))
 }
 
 static PyMethodDef AudioDevice_methods[] = {
-    {"queue", AudioDevice_queue, METH_VARARGS, AudioDevice_queue_doc},
+    {"queue", (PyCFunction)(void (*)(void))AudioDevice_queue, METH_VARARGS | METH_KEYWORDS,
+     AudioDevice_queue_doc},
     {"close", AudioDevice_close, METH_NOARGS, AudioDevice_close_doc},
     {"__enter__", AudioDevice_enter, METH_NOARGS, AudioDevice_enter_doc},
     {"__exit__", AudioDevice_exit, METH_VARARGS, AudioDevice_exit_doc},

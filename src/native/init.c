@@ -5,14 +5,15 @@
 #define DEFAULT_INIT_FLAGS SDL_INIT_VIDEO
 
 static PyObject *
-sdl_py_init(PyObject *self, PyObject *args)
+sdl_py_init(PyObject *self, PyObject *args, PyObject *kwds)
 {
     ModuleState *st = pysdl3_state_from_module(self);
     if (!st) {
         return NULL;
     }
+    static char *kwlist[] = {"flags", NULL};
     unsigned int flags = DEFAULT_INIT_FLAGS;
-    if (!PyArg_ParseTuple(args, "|I:init", &flags)) {
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "|I:init", kwlist, &flags)) {
         return NULL;
     }
     bool ok;
@@ -68,14 +69,15 @@ sdl_py_quit(PyObject *self, PyObject *Py_UNUSED(ignored))
 }
 
 static PyObject *
-sdl_py_init_subsystem(PyObject *self, PyObject *args)
+sdl_py_init_subsystem(PyObject *self, PyObject *args, PyObject *kwds)
 {
     ModuleState *st = pysdl3_state_from_module(self);
     if (!st) {
         return NULL;
     }
+    static char *kwlist[] = {"flags", NULL};
     unsigned int flags;
-    if (!PyArg_ParseTuple(args, "I:init_subsystem", &flags)) {
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "I:init_subsystem", kwlist, &flags)) {
         return NULL;
     }
     bool ok;
@@ -90,14 +92,15 @@ sdl_py_init_subsystem(PyObject *self, PyObject *args)
 }
 
 static PyObject *
-sdl_py_quit_subsystem(PyObject *self, PyObject *args)
+sdl_py_quit_subsystem(PyObject *self, PyObject *args, PyObject *kwds)
 {
     ModuleState *st = pysdl3_state_from_module(self);
     if (!st) {
         return NULL;
     }
+    static char *kwlist[] = {"flags", NULL};
     unsigned int flags;
-    if (!PyArg_ParseTuple(args, "I:quit_subsystem", &flags)) {
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "I:quit_subsystem", kwlist, &flags)) {
         return NULL;
     }
     /* shortcut: quit_subsystem does not invalidate handles (a single generation counter
@@ -109,14 +112,15 @@ sdl_py_quit_subsystem(PyObject *self, PyObject *args)
 }
 
 static PyObject *
-sdl_py_was_init(PyObject *self, PyObject *args)
+sdl_py_was_init(PyObject *self, PyObject *args, PyObject *kwds)
 {
     ModuleState *st = pysdl3_state_from_module(self);
     if (!st) {
         return NULL;
     }
+    static char *kwlist[] = {"flags", NULL};
     unsigned int flags = 0;
-    if (!PyArg_ParseTuple(args, "|I:was_init", &flags)) {
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "|I:was_init", kwlist, &flags)) {
         return NULL;
     }
     unsigned long value;
@@ -151,16 +155,18 @@ sdl_py_get_platform(PyObject *Py_UNUSED(self), PyObject *Py_UNUSED(ignored))
 }
 
 static PyMethodDef init_methods[] = {
-    {"init", sdl_py_init, METH_VARARGS,
+    {"init", (PyCFunction)(void (*)(void))sdl_py_init, METH_VARARGS | METH_KEYWORDS,
      "init(flags=SDL_INIT_VIDEO) -> None\n\nInitialize SDL subsystems. Add audio, joystick or "
      "gamepad support with init_subsystem()."},
     {"quit", sdl_py_quit, METH_NOARGS,
      "quit() -> None\n\nShut down all initialized SDL subsystems."},
-    {"init_subsystem", sdl_py_init_subsystem, METH_VARARGS,
+    {"init_subsystem", (PyCFunction)(void (*)(void))sdl_py_init_subsystem,
+     METH_VARARGS | METH_KEYWORDS,
      "init_subsystem(flags) -> None\n\nInitialize a specific set of SDL subsystems."},
-    {"quit_subsystem", sdl_py_quit_subsystem, METH_VARARGS,
+    {"quit_subsystem", (PyCFunction)(void (*)(void))sdl_py_quit_subsystem,
+     METH_VARARGS | METH_KEYWORDS,
      "quit_subsystem(flags) -> None\n\nShut down a specific set of SDL subsystems."},
-    {"was_init", sdl_py_was_init, METH_VARARGS,
+    {"was_init", (PyCFunction)(void (*)(void))sdl_py_was_init, METH_VARARGS | METH_KEYWORDS,
      "was_init(flags=0) -> int\n\nReturn the flags of currently initialized subsystems."},
     {"get_version", sdl_py_get_version, METH_NOARGS,
      "get_version() -> tuple[int, int, int]\n\nReturn the linked SDL version as (major, minor, "

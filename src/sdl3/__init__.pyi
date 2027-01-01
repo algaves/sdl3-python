@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import os
 from collections.abc import Iterator, Sequence
-from typing import Any
+from typing import Any, overload
 
+from . import asyncio as asyncio
 from . import gpu as gpu
 from . import image as image
 from . import mixer as mixer
@@ -10,7 +12,7 @@ from . import net as net
 from . import shadercross as shadercross
 from . import ttf as ttf
 
-class SdlError(Exception): ...
+class SdlError(RuntimeError): ...
 
 INIT_AUDIO: int
 INIT_VIDEO: int
@@ -51,6 +53,19 @@ AUDIO_S16SYS: int
 AUDIO_S32SYS: int
 AUDIO_F32SYS: int
 
+SDL_AUDIO_UNKNOWN: int
+SDL_AUDIO_U8: int
+SDL_AUDIO_S8: int
+SDL_AUDIO_S16LE: int
+SDL_AUDIO_S16BE: int
+SDL_AUDIO_S16: int
+SDL_AUDIO_S32LE: int
+SDL_AUDIO_S32BE: int
+SDL_AUDIO_S32: int
+SDL_AUDIO_F32LE: int
+SDL_AUDIO_F32BE: int
+SDL_AUDIO_F32: int
+
 def init(flags: int = INIT_VIDEO) -> None: ...
 def quit() -> None: ...
 def init_subsystem(flags: int) -> None: ...
@@ -63,7 +78,7 @@ def get_keyboard_state() -> set[int]: ...
 def pump_events() -> None: ...
 def poll_event() -> Event | None: ...
 def poll_events() -> Iterator[Event]: ...
-def wait_event(timeout_ms: int) -> Event | None: ...
+def wait_event(timeout_ms: int = -1) -> Event | None: ...
 def get_joysticks() -> list[int]: ...
 def get_gamepads() -> list[int]: ...
 
@@ -152,9 +167,10 @@ class Renderer:
     def draw_color(self) -> tuple[int, int, int, int]: ...
     @draw_color.setter
     def draw_color(self, value: Sequence[int]) -> None: ...
-    def clear(
-        self, r: int | None = None, g: int | None = None, b: int | None = None, a: int = 255
-    ) -> None: ...
+    @overload
+    def clear(self) -> None: ...
+    @overload
+    def clear(self, r: int, g: int, b: int, a: int = 255) -> None: ...
     def present(self) -> None: ...
     def fill_rect(self, x: float, y: float, w: float, h: float) -> None: ...
     def draw_rect(self, x: float, y: float, w: float, h: float) -> None: ...
@@ -223,260 +239,307 @@ class Gamepad:
     def __enter__(self) -> Gamepad: ...
     def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None: ...
 
-SDLK_0: int
-SDLK_1: int
-SDLK_2: int
-SDLK_3: int
-SDLK_4: int
-SDLK_5: int
-SDLK_6: int
-SDLK_7: int
-SDLK_8: int
-SDLK_9: int
-SDLK_A: int
-SDLK_AC_BACK: int
-SDLK_AC_BOOKMARKS: int
-SDLK_AC_CLOSE: int
-SDLK_AC_EXIT: int
-SDLK_AC_FORWARD: int
-SDLK_AC_HOME: int
-SDLK_AC_NEW: int
-SDLK_AC_OPEN: int
-SDLK_AC_PRINT: int
-SDLK_AC_PROPERTIES: int
-SDLK_AC_REFRESH: int
-SDLK_AC_SAVE: int
-SDLK_AC_SEARCH: int
-SDLK_AC_STOP: int
-SDLK_AGAIN: int
-SDLK_ALTERASE: int
-SDLK_AMPERSAND: int
-SDLK_APOSTROPHE: int
-SDLK_APPLICATION: int
-SDLK_ASTERISK: int
-SDLK_AT: int
-SDLK_B: int
-SDLK_BACKSLASH: int
-SDLK_BACKSPACE: int
-SDLK_C: int
-SDLK_CALL: int
-SDLK_CANCEL: int
-SDLK_CAPSLOCK: int
-SDLK_CARET: int
-SDLK_CHANNEL_DECREMENT: int
-SDLK_CHANNEL_INCREMENT: int
-SDLK_CLEAR: int
-SDLK_CLEARAGAIN: int
-SDLK_COLON: int
-SDLK_COMMA: int
-SDLK_COPY: int
-SDLK_CRSEL: int
-SDLK_CURRENCYSUBUNIT: int
-SDLK_CURRENCYUNIT: int
-SDLK_CUT: int
-SDLK_D: int
-SDLK_DBLAPOSTROPHE: int
-SDLK_DECIMALSEPARATOR: int
-SDLK_DELETE: int
-SDLK_DOLLAR: int
-SDLK_DOWN: int
-SDLK_E: int
-SDLK_END: int
-SDLK_ENDCALL: int
-SDLK_EQUALS: int
-SDLK_ESCAPE: int
-SDLK_EXCLAIM: int
-SDLK_EXECUTE: int
-SDLK_EXSEL: int
-SDLK_F: int
-SDLK_F1: int
-SDLK_F10: int
-SDLK_F11: int
-SDLK_F12: int
-SDLK_F13: int
-SDLK_F14: int
-SDLK_F15: int
-SDLK_F16: int
-SDLK_F17: int
-SDLK_F18: int
-SDLK_F19: int
-SDLK_F2: int
-SDLK_F20: int
-SDLK_F21: int
-SDLK_F22: int
-SDLK_F23: int
-SDLK_F24: int
-SDLK_F3: int
-SDLK_F4: int
-SDLK_F5: int
-SDLK_F6: int
-SDLK_F7: int
-SDLK_F8: int
-SDLK_F9: int
-SDLK_FIND: int
-SDLK_FRONT: int
-SDLK_G: int
-SDLK_GRAVE: int
-SDLK_GREATER: int
-SDLK_H: int
-SDLK_HASH: int
-SDLK_HELP: int
-SDLK_HOME: int
-SDLK_I: int
-SDLK_INSERT: int
-SDLK_J: int
-SDLK_K: int
-SDLK_KP_0: int
-SDLK_KP_00: int
-SDLK_KP_000: int
-SDLK_KP_1: int
-SDLK_KP_2: int
-SDLK_KP_3: int
-SDLK_KP_4: int
-SDLK_KP_5: int
-SDLK_KP_6: int
-SDLK_KP_7: int
-SDLK_KP_8: int
-SDLK_KP_9: int
-SDLK_KP_A: int
-SDLK_KP_AMPERSAND: int
-SDLK_KP_AT: int
-SDLK_KP_B: int
-SDLK_KP_BACKSPACE: int
-SDLK_KP_BINARY: int
-SDLK_KP_C: int
-SDLK_KP_CLEAR: int
-SDLK_KP_CLEARENTRY: int
-SDLK_KP_COLON: int
-SDLK_KP_COMMA: int
-SDLK_KP_D: int
-SDLK_KP_DBLAMPERSAND: int
-SDLK_KP_DBLVERTICALBAR: int
-SDLK_KP_DECIMAL: int
-SDLK_KP_DIVIDE: int
-SDLK_KP_E: int
-SDLK_KP_ENTER: int
-SDLK_KP_EQUALS: int
-SDLK_KP_EQUALSAS400: int
-SDLK_KP_EXCLAM: int
-SDLK_KP_F: int
-SDLK_KP_GREATER: int
-SDLK_KP_HASH: int
-SDLK_KP_HEXADECIMAL: int
-SDLK_KP_LEFTBRACE: int
-SDLK_KP_LEFTPAREN: int
-SDLK_KP_LESS: int
-SDLK_KP_MEMADD: int
-SDLK_KP_MEMCLEAR: int
-SDLK_KP_MEMDIVIDE: int
-SDLK_KP_MEMMULTIPLY: int
-SDLK_KP_MEMRECALL: int
-SDLK_KP_MEMSTORE: int
-SDLK_KP_MEMSUBTRACT: int
-SDLK_KP_MINUS: int
-SDLK_KP_MULTIPLY: int
-SDLK_KP_OCTAL: int
-SDLK_KP_PERCENT: int
-SDLK_KP_PERIOD: int
-SDLK_KP_PLUS: int
-SDLK_KP_PLUSMINUS: int
-SDLK_KP_POWER: int
-SDLK_KP_RIGHTBRACE: int
-SDLK_KP_RIGHTPAREN: int
-SDLK_KP_SPACE: int
-SDLK_KP_TAB: int
-SDLK_KP_VERTICALBAR: int
-SDLK_KP_XOR: int
-SDLK_L: int
-SDLK_LALT: int
-SDLK_LCTRL: int
-SDLK_LEFT: int
-SDLK_LEFTBRACE: int
-SDLK_LEFTBRACKET: int
-SDLK_LEFTPAREN: int
-SDLK_LEFT_TAB: int
-SDLK_LESS: int
-SDLK_LEVEL5_SHIFT: int
-SDLK_LGUI: int
-SDLK_LHYPER: int
-SDLK_LMETA: int
-SDLK_LSHIFT: int
-SDLK_M: int
-SDLK_MEDIA_EJECT: int
-SDLK_MEDIA_FAST_FORWARD: int
-SDLK_MEDIA_NEXT_TRACK: int
-SDLK_MEDIA_PAUSE: int
-SDLK_MEDIA_PLAY: int
-SDLK_MEDIA_PLAY_PAUSE: int
-SDLK_MEDIA_PREVIOUS_TRACK: int
-SDLK_MEDIA_RECORD: int
-SDLK_MEDIA_REWIND: int
-SDLK_MEDIA_SELECT: int
-SDLK_MEDIA_STOP: int
-SDLK_MENU: int
-SDLK_MINUS: int
-SDLK_MODE: int
-SDLK_MULTI_KEY_COMPOSE: int
-SDLK_MUTE: int
-SDLK_N: int
-SDLK_NUMLOCKCLEAR: int
-SDLK_O: int
-SDLK_OPER: int
-SDLK_OUT: int
-SDLK_P: int
-SDLK_PAGEDOWN: int
-SDLK_PAGEUP: int
-SDLK_PASTE: int
-SDLK_PAUSE: int
-SDLK_PERCENT: int
-SDLK_PERIOD: int
-SDLK_PIPE: int
-SDLK_PLUS: int
-SDLK_PLUSMINUS: int
-SDLK_POWER: int
-SDLK_PRINTSCREEN: int
-SDLK_PRIOR: int
-SDLK_Q: int
-SDLK_QUESTION: int
-SDLK_R: int
-SDLK_RALT: int
-SDLK_RCTRL: int
-SDLK_RETURN: int
-SDLK_RETURN2: int
-SDLK_RGUI: int
-SDLK_RHYPER: int
-SDLK_RIGHT: int
-SDLK_RIGHTBRACE: int
-SDLK_RIGHTBRACKET: int
-SDLK_RIGHTPAREN: int
-SDLK_RMETA: int
-SDLK_RSHIFT: int
-SDLK_S: int
-SDLK_SCROLLLOCK: int
-SDLK_SELECT: int
-SDLK_SEMICOLON: int
-SDLK_SEPARATOR: int
-SDLK_SLASH: int
-SDLK_SLEEP: int
-SDLK_SOFTLEFT: int
-SDLK_SOFTRIGHT: int
-SDLK_SPACE: int
-SDLK_STOP: int
-SDLK_SYSREQ: int
-SDLK_T: int
-SDLK_TAB: int
-SDLK_THOUSANDSSEPARATOR: int
-SDLK_TILDE: int
-SDLK_U: int
-SDLK_UNDERSCORE: int
-SDLK_UNDO: int
-SDLK_UNKNOWN: int
-SDLK_UP: int
-SDLK_V: int
-SDLK_VOLUMEDOWN: int
-SDLK_VOLUMEUP: int
-SDLK_W: int
-SDLK_WAKE: int
-SDLK_X: int
-SDLK_Y: int
-SDLK_Z: int
+K_0: int
+K_1: int
+K_2: int
+K_3: int
+K_4: int
+K_5: int
+K_6: int
+K_7: int
+K_8: int
+K_9: int
+K_A: int
+K_AC_BACK: int
+K_AC_BOOKMARKS: int
+K_AC_CLOSE: int
+K_AC_EXIT: int
+K_AC_FORWARD: int
+K_AC_HOME: int
+K_AC_NEW: int
+K_AC_OPEN: int
+K_AC_PRINT: int
+K_AC_PROPERTIES: int
+K_AC_REFRESH: int
+K_AC_SAVE: int
+K_AC_SEARCH: int
+K_AC_STOP: int
+K_AGAIN: int
+K_ALTERASE: int
+K_AMPERSAND: int
+K_APOSTROPHE: int
+K_APPLICATION: int
+K_ASTERISK: int
+K_AT: int
+K_B: int
+K_BACKSLASH: int
+K_BACKSPACE: int
+K_C: int
+K_CALL: int
+K_CANCEL: int
+K_CAPSLOCK: int
+K_CARET: int
+K_CHANNEL_DECREMENT: int
+K_CHANNEL_INCREMENT: int
+K_CLEAR: int
+K_CLEARAGAIN: int
+K_COLON: int
+K_COMMA: int
+K_COPY: int
+K_CRSEL: int
+K_CURRENCYSUBUNIT: int
+K_CURRENCYUNIT: int
+K_CUT: int
+K_D: int
+K_DBLAPOSTROPHE: int
+K_DECIMALSEPARATOR: int
+K_DELETE: int
+K_DOLLAR: int
+K_DOWN: int
+K_E: int
+K_END: int
+K_ENDCALL: int
+K_EQUALS: int
+K_ESCAPE: int
+K_EXCLAIM: int
+K_EXECUTE: int
+K_EXSEL: int
+K_F: int
+K_F1: int
+K_F10: int
+K_F11: int
+K_F12: int
+K_F13: int
+K_F14: int
+K_F15: int
+K_F16: int
+K_F17: int
+K_F18: int
+K_F19: int
+K_F2: int
+K_F20: int
+K_F21: int
+K_F22: int
+K_F23: int
+K_F24: int
+K_F3: int
+K_F4: int
+K_F5: int
+K_F6: int
+K_F7: int
+K_F8: int
+K_F9: int
+K_FIND: int
+K_FRONT: int
+K_G: int
+K_GRAVE: int
+K_GREATER: int
+K_H: int
+K_HASH: int
+K_HELP: int
+K_HOME: int
+K_I: int
+K_INSERT: int
+K_J: int
+K_K: int
+K_KP_0: int
+K_KP_00: int
+K_KP_000: int
+K_KP_1: int
+K_KP_2: int
+K_KP_3: int
+K_KP_4: int
+K_KP_5: int
+K_KP_6: int
+K_KP_7: int
+K_KP_8: int
+K_KP_9: int
+K_KP_A: int
+K_KP_AMPERSAND: int
+K_KP_AT: int
+K_KP_B: int
+K_KP_BACKSPACE: int
+K_KP_BINARY: int
+K_KP_C: int
+K_KP_CLEAR: int
+K_KP_CLEARENTRY: int
+K_KP_COLON: int
+K_KP_COMMA: int
+K_KP_D: int
+K_KP_DBLAMPERSAND: int
+K_KP_DBLVERTICALBAR: int
+K_KP_DECIMAL: int
+K_KP_DIVIDE: int
+K_KP_E: int
+K_KP_ENTER: int
+K_KP_EQUALS: int
+K_KP_EQUALSAS400: int
+K_KP_EXCLAM: int
+K_KP_F: int
+K_KP_GREATER: int
+K_KP_HASH: int
+K_KP_HEXADECIMAL: int
+K_KP_LEFTBRACE: int
+K_KP_LEFTPAREN: int
+K_KP_LESS: int
+K_KP_MEMADD: int
+K_KP_MEMCLEAR: int
+K_KP_MEMDIVIDE: int
+K_KP_MEMMULTIPLY: int
+K_KP_MEMRECALL: int
+K_KP_MEMSTORE: int
+K_KP_MEMSUBTRACT: int
+K_KP_MINUS: int
+K_KP_MULTIPLY: int
+K_KP_OCTAL: int
+K_KP_PERCENT: int
+K_KP_PERIOD: int
+K_KP_PLUS: int
+K_KP_PLUSMINUS: int
+K_KP_POWER: int
+K_KP_RIGHTBRACE: int
+K_KP_RIGHTPAREN: int
+K_KP_SPACE: int
+K_KP_TAB: int
+K_KP_VERTICALBAR: int
+K_KP_XOR: int
+K_L: int
+K_LALT: int
+K_LCTRL: int
+K_LEFT: int
+K_LEFTBRACE: int
+K_LEFTBRACKET: int
+K_LEFTPAREN: int
+K_LEFT_TAB: int
+K_LESS: int
+K_LEVEL5_SHIFT: int
+K_LGUI: int
+K_LHYPER: int
+K_LMETA: int
+K_LSHIFT: int
+K_M: int
+K_MEDIA_EJECT: int
+K_MEDIA_FAST_FORWARD: int
+K_MEDIA_NEXT_TRACK: int
+K_MEDIA_PAUSE: int
+K_MEDIA_PLAY: int
+K_MEDIA_PLAY_PAUSE: int
+K_MEDIA_PREVIOUS_TRACK: int
+K_MEDIA_RECORD: int
+K_MEDIA_REWIND: int
+K_MEDIA_SELECT: int
+K_MEDIA_STOP: int
+K_MENU: int
+K_MINUS: int
+K_MODE: int
+K_MULTI_KEY_COMPOSE: int
+K_MUTE: int
+K_N: int
+K_NUMLOCKCLEAR: int
+K_O: int
+K_OPER: int
+K_OUT: int
+K_P: int
+K_PAGEDOWN: int
+K_PAGEUP: int
+K_PASTE: int
+K_PAUSE: int
+K_PERCENT: int
+K_PERIOD: int
+K_PIPE: int
+K_PLUS: int
+K_PLUSMINUS: int
+K_POWER: int
+K_PRINTSCREEN: int
+K_PRIOR: int
+K_Q: int
+K_QUESTION: int
+K_R: int
+K_RALT: int
+K_RCTRL: int
+K_RETURN: int
+K_RETURN2: int
+K_RGUI: int
+K_RHYPER: int
+K_RIGHT: int
+K_RIGHTBRACE: int
+K_RIGHTBRACKET: int
+K_RIGHTPAREN: int
+K_RMETA: int
+K_RSHIFT: int
+K_S: int
+K_SCROLLLOCK: int
+K_SELECT: int
+K_SEMICOLON: int
+K_SEPARATOR: int
+K_SLASH: int
+K_SLEEP: int
+K_SOFTLEFT: int
+K_SOFTRIGHT: int
+K_SPACE: int
+K_STOP: int
+K_SYSREQ: int
+K_T: int
+K_TAB: int
+K_THOUSANDSSEPARATOR: int
+K_TILDE: int
+K_U: int
+K_UNDERSCORE: int
+K_UNDO: int
+K_UNKNOWN: int
+K_UP: int
+K_V: int
+K_VOLUMEDOWN: int
+K_VOLUMEUP: int
+K_W: int
+K_WAKE: int
+K_X: int
+K_Y: int
+K_Z: int
+
+class IOStream:
+    @classmethod
+    def from_file(cls, path: str | os.PathLike[str], mode: str = "rb") -> IOStream: ...
+    @classmethod
+    def from_bytes(cls, buf: bytes | bytearray | memoryview) -> IOStream: ...
+    @property
+    def closed(self) -> bool: ...
+    def read(self, size: int = -1) -> bytes: ...
+    def readinto(self, buffer: bytearray | memoryview) -> int: ...
+    def write(self, data: bytes | bytearray | memoryview) -> int: ...
+    def seek(self, offset: int, whence: int = 0) -> int: ...
+    def tell(self) -> int: ...
+    def flush(self) -> None: ...
+    def close(self) -> None: ...
+    def readable(self) -> bool: ...
+    def writable(self) -> bool: ...
+    def seekable(self) -> bool: ...
+    def __enter__(self) -> IOStream: ...
+    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None: ...
+
+class AsyncIOQueue:
+    @property
+    def closed(self) -> bool: ...
+    def poll_result(self) -> dict[str, Any] | None: ...
+    def wait_result(self, timeout_ms: int = -1) -> dict[str, Any] | None: ...
+    def close(self) -> None: ...
+    def __enter__(self) -> AsyncIOQueue: ...
+    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None: ...
+
+class AsyncIO:
+    @classmethod
+    def open_async(cls, path: str | os.PathLike[str], mode: str = "r") -> AsyncIO: ...
+    @property
+    def size(self) -> int: ...
+    @property
+    def closed(self) -> bool: ...
+    def read_async(self, queue: AsyncIOQueue, offset: int, size: int, token: int) -> None: ...
+    def write_async(
+        self, queue: AsyncIOQueue, data: bytes | bytearray | memoryview, offset: int, token: int
+    ) -> None: ...
+    def close_async(self, queue: AsyncIOQueue, token: int) -> None: ...
+    def close(self) -> None: ...
+    def __enter__(self) -> AsyncIO: ...
+    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None: ...
+
+def asyncio_load_file(queue: AsyncIOQueue, path: str | os.PathLike[str], token: int) -> None: ...

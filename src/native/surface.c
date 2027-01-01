@@ -41,6 +41,11 @@ pysdl3_surface_wrap(ModuleState *st, SDL_Surface *surface)
 {
     SurfaceObject *self = pysdl3_surface_alloc(st);
     if (!self) {
+        if (surface) {
+            PYSDL3_LOCK(st);
+            SDL_DestroySurface(surface);
+            PYSDL3_UNLOCK(st);
+        }
         return NULL;
     }
     self->surface = surface;
@@ -225,10 +230,34 @@ static PyGetSetDef Surface_getset[] = {
     {"format", Surface_get_format, NULL, Surface_format_doc, NULL},
     {NULL, NULL, NULL, NULL, NULL}};
 
+static PyObject *
+Surface_repr(PyObject *self_obj)
+{
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    int w = 0, h = 0, format = 0;
+    const char *errmsg = NULL;
+    PYSDL3_LOCK(st);
+    SDL_Surface *s = pysdl3_surface_ptr(st, self_obj, &errmsg);
+    if (s) {
+        w = s->w;
+        h = s->h;
+        format = (int)s->format;
+    }
+    PYSDL3_UNLOCK(st);
+    if (errmsg) {
+        return PyUnicode_FromString("<Surface closed>");
+    }
+    return PyUnicode_FromFormat("<Surface size=(%d, %d) format=%d>", w, h, format);
+}
+
 static PyType_Slot Surface_slots[] = {
     {Py_tp_doc, (void *)"An SDL3 pixel surface (owned). Supports the context manager protocol."},
     {Py_tp_new, Surface_new},
     {Py_tp_dealloc, Surface_dealloc},
+    {Py_tp_repr, Surface_repr},
     {Py_tp_methods, Surface_methods},
     {Py_tp_getset, Surface_getset},
     {0, NULL},
@@ -283,6 +312,11 @@ pysdl3_texture_wrap(ModuleState *st, SDL_Texture *tex, PyObject *renderer)
 {
     TextureObject *self = pysdl3_texture_alloc(st);
     if (!self) {
+        if (tex) {
+            PYSDL3_LOCK(st);
+            SDL_DestroyTexture(tex);
+            PYSDL3_UNLOCK(st);
+        }
         return NULL;
     }
     self->tex = tex;
@@ -448,11 +482,33 @@ static PyGetSetDef Texture_getset[] = {
     {"size", Texture_get_size, NULL, Texture_size_doc, NULL},
     {NULL, NULL, NULL, NULL, NULL}};
 
+static PyObject *
+Texture_repr(PyObject *self_obj)
+{
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    float w = 0.0f, h = 0.0f;
+    const char *errmsg = NULL;
+    PYSDL3_LOCK(st);
+    SDL_Texture *t = pysdl3_texture_ptr(st, self_obj, &errmsg);
+    if (t) {
+        SDL_GetTextureSize(t, &w, &h);
+    }
+    PYSDL3_UNLOCK(st);
+    if (errmsg) {
+        return PyUnicode_FromString("<Texture closed>");
+    }
+    return PyUnicode_FromFormat("<Texture size=(%d, %d)>", (int)w, (int)h);
+}
+
 static PyType_Slot Texture_slots[] = {
     {Py_tp_doc,
      (void *)"An SDL3 texture owned by a Renderer. Supports the context manager protocol."},
     {Py_tp_new, Texture_new},
     {Py_tp_dealloc, Texture_dealloc},
+    {Py_tp_repr, Texture_repr},
     {Py_tp_methods, Texture_methods},
     {Py_tp_getset, Texture_getset},
     {0, NULL},

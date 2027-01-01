@@ -20,7 +20,21 @@ All public symbols are listed in ``sdl3.__all__`` and documented by category:
 * :doc:`functions` — initialization, version/platform/error queries, event
   queue helpers, input queries, and satellite-module functions.
 * :doc:`constants` — ``INIT_*``, ``WINDOW_*``, ``EVENT_*``, ``AUDIO_*``,
-  ``SDLK_*``, and satellite-module constants.
+  ``K_*``, and satellite-module constants.
+
+I/O modules
+-----------
+
+``sdl3.IOStream``
+   Synchronous file-like wrapper over ``SDL_IOStream`` supporting context
+   management, reading, writing, seeking, and deterministic ``.close()``.
+
+.. py:module:: sdl3.asyncio
+   :synopsis: Asynchronous file I/O via SDL_asyncio.
+
+``sdl3.asyncio``
+   Hybrid asynchronous I/O surface backed by ``SDL_asyncio``: exposes the
+   low-level ``AsyncIOQueue`` API alongside Python ``async``/``await`` helpers.
 
 Satellite modules
 -----------------
@@ -45,8 +59,8 @@ importing ``sdl3.<module>`` or accessing it as ``sdl3.<module>`` raises an
    :synopsis: TrueType font loading and text rendering via SDL3_ttf.
 
 ``sdl3.ttf``
-   :class:`Font` (``path``, ``size``), ``width``/``height``/``size``/``style``
-   properties, ``measure(text)``, and ``render_text(text, color=None)`` →
+   :class:`Font` (``path``, ``size``), ``size`` and ``style`` properties,
+   ``measure(text)``, and ``render_text(text, color=None)`` →
    :class:`~sdl3.Surface`. ``TTF_STYLE_*`` constants are re-exported.
 
 .. py:module:: sdl3.mixer

@@ -13,6 +13,7 @@ typedef struct {
 typedef struct {
     PyObject_HEAD
     NET_Server *server;
+    int port;
     unsigned long gen;
 } NetServerObject;
 
@@ -25,6 +26,7 @@ typedef struct {
 typedef struct {
     PyObject_HEAD
     NET_DatagramSocket *sock;
+    int port;
     unsigned long gen;
 } NetDatagramObject;
 
@@ -141,6 +143,100 @@ Address_str(PyObject *self_obj)
     return Address_get_address(self_obj, NULL);
 }
 
+static PyObject *
+Address_repr(PyObject *self_obj)
+{
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    char text[128] = "";
+    const char *errmsg = NULL;
+    PYSDL3_LOCK(st);
+    NET_Address *addr = net_address_ptr(st, self_obj, &errmsg);
+    if (addr) {
+        const char *s = NET_GetAddressString(addr);
+        if (s) {
+            SDL_strlcpy(text, s, sizeof text);
+        }
+    }
+    PYSDL3_UNLOCK(st);
+    if (errmsg) {
+        return PyUnicode_FromString("<Address closed>");
+    }
+    PyObject *text_obj = PyUnicode_FromString(text);
+    if (!text_obj) {
+        return NULL;
+    }
+    PyObject *result = PyUnicode_FromFormat("<Address %R>", text_obj);
+    Py_DECREF(text_obj);
+    return result;
+}
+
+static PyObject *
+Address_richcompare(PyObject *self_obj, PyObject *other_obj, int op)
+{
+    if (op != Py_EQ && op != Py_NE) {
+        Py_RETURN_NOTIMPLEMENTED;
+    }
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    if (!PyObject_TypeCheck(other_obj, (PyTypeObject *)st->t_net_address)) {
+        Py_RETURN_NOTIMPLEMENTED;
+    }
+    char a_text[128] = "";
+    char b_text[128] = "";
+    const char *a_err = NULL;
+    const char *b_err = NULL;
+    PYSDL3_LOCK(st);
+    NET_Address *a = net_address_ptr(st, self_obj, &a_err);
+    if (a) {
+        const char *s = NET_GetAddressString(a);
+        if (s) {
+            SDL_strlcpy(a_text, s, sizeof a_text);
+        }
+    }
+    NET_Address *b = net_address_ptr(st, other_obj, &b_err);
+    if (b) {
+        const char *s = NET_GetAddressString(b);
+        if (s) {
+            SDL_strlcpy(b_text, s, sizeof b_text);
+        }
+    }
+    PYSDL3_UNLOCK(st);
+    bool equal = (!a_err && !b_err) ? (strcmp(a_text, b_text) == 0) : (a_err && b_err);
+    return PyBool_FromLong(op == Py_EQ ? equal : !equal);
+}
+
+static Py_hash_t
+Address_hash(PyObject *self_obj)
+{
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return -1;
+    }
+    char text[128] = "";
+    const char *errmsg = NULL;
+    PYSDL3_LOCK(st);
+    NET_Address *addr = net_address_ptr(st, self_obj, &errmsg);
+    if (addr) {
+        const char *s = NET_GetAddressString(addr);
+        if (s) {
+            SDL_strlcpy(text, s, sizeof text);
+        }
+    }
+    PYSDL3_UNLOCK(st);
+    PyObject *text_obj = PyUnicode_FromString(errmsg ? "" : text);
+    if (!text_obj) {
+        return -1;
+    }
+    Py_hash_t h = PyObject_Hash(text_obj);
+    Py_DECREF(text_obj);
+    return h;
+}
+
 static PyGetSetDef NetAddress_getset[] = {
     {"address", Address_get_address, NULL, Address_address_doc, NULL},
     {NULL, NULL, NULL, NULL, NULL}};
@@ -149,7 +245,10 @@ static PyType_Slot NetAddress_slots[] = {
     {Py_tp_doc, (void *)"A resolved or resolving network address."},
     {Py_tp_new, NetAddress_new},
     {Py_tp_dealloc, NetAddress_dealloc},
+    {Py_tp_repr, Address_repr},
     {Py_tp_str, Address_str},
+    {Py_tp_richcompare, Address_richcompare},
+    {Py_tp_hash, Address_hash},
     {Py_tp_getset, NetAddress_getset},
     {0, NULL},
 };
@@ -428,10 +527,45 @@ static PyGetSetDef NetStream_getset[] = {
     {"address", Stream_get_address, NULL, Stream_address_doc, NULL},
     {NULL, NULL, NULL, NULL, NULL}};
 
+static PyObject *
+Stream_repr(PyObject *self_obj)
+{
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    char text[128] = "";
+    const char *errmsg = NULL;
+    PYSDL3_LOCK(st);
+    NET_StreamSocket *sock = net_stream_ptr(st, self_obj, &errmsg);
+    if (sock) {
+        NET_Address *addr = NET_GetStreamSocketAddress(sock);
+        if (addr) {
+            const char *s = NET_GetAddressString(addr);
+            if (s) {
+                SDL_strlcpy(text, s, sizeof text);
+            }
+            NET_UnrefAddress(addr);
+        }
+    }
+    PYSDL3_UNLOCK(st);
+    if (errmsg) {
+        return PyUnicode_FromString("<Stream closed>");
+    }
+    PyObject *text_obj = PyUnicode_FromString(text);
+    if (!text_obj) {
+        return NULL;
+    }
+    PyObject *result = PyUnicode_FromFormat("<Stream address=%R>", text_obj);
+    Py_DECREF(text_obj);
+    return result;
+}
+
 static PyType_Slot NetStream_slots[] = {
     {Py_tp_doc, (void *)"A connected TCP stream socket. Supports the context manager protocol."},
     {Py_tp_new, NetStream_new},
     {Py_tp_dealloc, NetStream_dealloc},
+    {Py_tp_repr, Stream_repr},
     {Py_tp_methods, NetStream_methods},
     {Py_tp_getset, NetStream_getset},
     {0, NULL},
@@ -511,6 +645,7 @@ Server_init(PyObject *self_obj, PyObject *args, PyObject *kwds)
             pysdl3_capture_error(errbuf, sizeof errbuf);
             result = -1;
         } else {
+            self->port = port;
             self->gen = st->generation;
         }
     }
@@ -648,6 +783,27 @@ static PyMethodDef NetServer_methods[] = {
     {"__exit__", Server_exit, METH_VARARGS, Server_exit_doc},
     {NULL, NULL, 0, NULL}};
 
+static PyObject *
+Server_repr(PyObject *self_obj)
+{
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    int port = 0;
+    const char *errmsg = NULL;
+    PYSDL3_LOCK(st);
+    NET_Server *server = net_server_ptr(st, self_obj, &errmsg);
+    if (server) {
+        port = ((NetServerObject *)self_obj)->port;
+    }
+    PYSDL3_UNLOCK(st);
+    if (errmsg) {
+        return PyUnicode_FromString("<Server closed>");
+    }
+    return PyUnicode_FromFormat("<Server port=%d>", port);
+}
+
 static PyType_Slot NetServer_slots[] = {
     {Py_tp_doc,
      (void *)"Server(port: int = 0)\n\nA listening TCP server. Supports the context manager "
@@ -655,6 +811,7 @@ static PyType_Slot NetServer_slots[] = {
     {Py_tp_new, NetServer_new},
     {Py_tp_init, Server_init},
     {Py_tp_dealloc, NetServer_dealloc},
+    {Py_tp_repr, Server_repr},
     {Py_tp_methods, NetServer_methods},
     {0, NULL},
 };
@@ -733,6 +890,7 @@ DatagramSocket_init(PyObject *self_obj, PyObject *args, PyObject *kwds)
             pysdl3_capture_error(errbuf, sizeof errbuf);
             result = -1;
         } else {
+            self->port = port;
             self->gen = st->generation;
         }
     }
@@ -827,24 +985,9 @@ DatagramSocket_send(PyObject *self_obj, PyObject *args, PyObject *kwds)
     return pysdl3_check_result(st, ok, errbuf);
 }
 
-PyDoc_STRVAR(DatagramSocket_receive_doc,
-             "receive(timeout_ms: int = -1, max_bytes: int = 65536) -> (bytes, str, int) | None\n\n"
-             "Wait for a UDP packet. Returns (data, sender_address, sender_port) or None on "
-             "timeout.");
-
 static PyObject *
-DatagramSocket_receive(PyObject *self_obj, PyObject *args, PyObject *kwds)
+datagram_receive_impl(PyObject *self_obj, ModuleState *st, int max_bytes, int timeout_ms)
 {
-    ModuleState *st = pysdl3_state(self_obj);
-    if (!st) {
-        return NULL;
-    }
-    static char *kwlist[] = {"timeout_ms", "max_bytes", NULL};
-    int timeout_ms = -1;
-    int max_bytes = 65536;
-    if (!PyArg_ParseTupleAndKeywords(args, kwds, "|ii:receive", kwlist, &timeout_ms, &max_bytes)) {
-        return NULL;
-    }
     if (max_bytes <= 0 || max_bytes > 16 * 1024 * 1024) {
         PyErr_SetString(PyExc_ValueError, "max_bytes must be between 1 and 16777216");
         return NULL;
@@ -926,6 +1069,47 @@ DatagramSocket_receive(PyObject *self_obj, PyObject *args, PyObject *kwds)
     return result;
 }
 
+PyDoc_STRVAR(DatagramSocket_recv_doc,
+             "recv(max_bytes: int = 65536, timeout_ms: int = -1) -> (bytes, str, int) | None\n\n"
+             "Wait for a UDP packet. Returns (data, sender_address, sender_port) or None on "
+             "timeout.");
+
+static PyObject *
+DatagramSocket_recv(PyObject *self_obj, PyObject *args, PyObject *kwds)
+{
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    static char *kwlist[] = {"max_bytes", "timeout_ms", NULL};
+    int max_bytes = 65536;
+    int timeout_ms = -1;
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "|ii:recv", kwlist, &max_bytes, &timeout_ms)) {
+        return NULL;
+    }
+    return datagram_receive_impl(self_obj, st, max_bytes, timeout_ms);
+}
+
+PyDoc_STRVAR(DatagramSocket_receive_doc,
+             "receive(timeout_ms: int = -1, max_bytes: int = 65536) -> (bytes, str, int) | None\n\n"
+             "Backward-compatible alias for recv() with (timeout_ms, max_bytes) parameter order.");
+
+static PyObject *
+DatagramSocket_receive(PyObject *self_obj, PyObject *args, PyObject *kwds)
+{
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    static char *kwlist[] = {"timeout_ms", "max_bytes", NULL};
+    int timeout_ms = -1;
+    int max_bytes = 65536;
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "|ii:receive", kwlist, &timeout_ms, &max_bytes)) {
+        return NULL;
+    }
+    return datagram_receive_impl(self_obj, st, max_bytes, timeout_ms);
+}
+
 PyDoc_STRVAR(DatagramSocket_close_doc, "close() -> None\n\nDestroy the datagram socket.");
 
 static PyObject *
@@ -975,12 +1159,35 @@ DatagramSocket_exit(PyObject *self_obj, PyObject *Py_UNUSED(args))
 static PyMethodDef NetDatagram_methods[] = {
     {"send", (PyCFunction)(void (*)(void))DatagramSocket_send, METH_VARARGS | METH_KEYWORDS,
      DatagramSocket_send_doc},
+    {"recv", (PyCFunction)(void (*)(void))DatagramSocket_recv, METH_VARARGS | METH_KEYWORDS,
+     DatagramSocket_recv_doc},
     {"receive", (PyCFunction)(void (*)(void))DatagramSocket_receive, METH_VARARGS | METH_KEYWORDS,
      DatagramSocket_receive_doc},
     {"close", DatagramSocket_close, METH_NOARGS, DatagramSocket_close_doc},
     {"__enter__", DatagramSocket_enter, METH_NOARGS, DatagramSocket_enter_doc},
     {"__exit__", DatagramSocket_exit, METH_VARARGS, DatagramSocket_exit_doc},
     {NULL, NULL, 0, NULL}};
+
+static PyObject *
+DatagramSocket_repr(PyObject *self_obj)
+{
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    int port = 0;
+    const char *errmsg = NULL;
+    PYSDL3_LOCK(st);
+    NET_DatagramSocket *sock = net_datagram_ptr(st, self_obj, &errmsg);
+    if (sock) {
+        port = ((NetDatagramObject *)self_obj)->port;
+    }
+    PYSDL3_UNLOCK(st);
+    if (errmsg) {
+        return PyUnicode_FromString("<DatagramSocket closed>");
+    }
+    return PyUnicode_FromFormat("<DatagramSocket port=%d>", port);
+}
 
 static PyType_Slot NetDatagram_slots[] = {
     {Py_tp_doc,
@@ -989,6 +1196,7 @@ static PyType_Slot NetDatagram_slots[] = {
     {Py_tp_new, NetDatagram_new},
     {Py_tp_init, DatagramSocket_init},
     {Py_tp_dealloc, NetDatagram_dealloc},
+    {Py_tp_repr, DatagramSocket_repr},
     {Py_tp_methods, NetDatagram_methods},
     {0, NULL},
 };

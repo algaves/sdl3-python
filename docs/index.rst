@@ -31,6 +31,7 @@ Highlights
    examples
    architecture
    api
+   roadmap
    development
 
 Indices and searches

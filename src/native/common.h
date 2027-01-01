@@ -82,6 +82,9 @@ typedef struct {
     PyObject *t_net_datagram;
     PyObject *t_gpu_device;
     PyObject *t_gpu_shader;
+    PyObject *t_iostream;
+    PyObject *t_asyncio_queue;
+    PyObject *t_asyncio;
     int mixer_initialized;
     int net_initialized;
     int ttf_initialized;
@@ -181,6 +184,8 @@ int sdl_mixer_module(PyObject *m);
 int sdl_net_module(PyObject *m);
 int sdl_gpu_module(PyObject *m);
 int sdl_shadercross_module(PyObject *m);
+int sdl_iostream_module(PyObject *m);
+int sdl_asyncio_module(PyObject *m);
 
 /*
  * Python version compatibility shims.

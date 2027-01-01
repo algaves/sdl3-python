@@ -9,6 +9,14 @@ and the satellite-module classes below) optionally support the Python context
 manager protocol (``with ... as ...:``) and expose attributes as Python
 properties. Every failing SDL3 call raises :class:`SdlError`.
 
+Resource lifecycle (``with``, ``.close()``, and ``del``)
+--------------------------------------------------------
+
+* ``with ... as ...:`` is **optional** on resource types.
+* Calling ``.close()`` releases the underlying SDL handle deterministically.
+* ``del obj`` only unbinds a Python reference; the C finalizer (``tp_dealloc``)
+  runs and frees the SDL handle only when the reference count reaches zero.
+
 .. list-table::
    :header-rows: 1
    :widths: 22 22 56
@@ -87,6 +95,9 @@ Events
    :members:
    :undoc-members:
    :show-inheritance:
+
+   Inapplicable ``Event`` attributes return ``0`` (for example, keyboard
+   fields on a non-keyboard event).
 
 Audio
 -----

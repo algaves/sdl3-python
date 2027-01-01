@@ -217,6 +217,14 @@ static PyGetSetDef event_getset[] = {
     {NULL, NULL, NULL, NULL, NULL}};
 
 static PyObject *
+event_repr(PyObject *self)
+{
+    const SDL_Event *ev = &((SdlEventObject *)self)->event;
+    return PyUnicode_FromFormat("<Event type=%u timestamp=%llu>", (unsigned int)ev->type,
+                                (unsigned long long)ev->common.timestamp);
+}
+
+static PyObject *
 event_from_sdl(ModuleState *st, const SDL_Event *ev)
 {
     SdlEventObject *obj = PyObject_New(SdlEventObject, (PyTypeObject *)st->t_event);
@@ -317,15 +325,16 @@ sdl_py_poll_events(PyObject *self, PyObject *Py_UNUSED(ignored))
 }
 
 static PyObject *
-sdl_py_wait_event(PyObject *self, PyObject *args)
+sdl_py_wait_event(PyObject *self, PyObject *args, PyObject *kwds)
 {
     ModuleState *st = pysdl3_state_from_module(self);
     if (!st) {
         return NULL;
     }
-    Sint32 timeout_ms;
+    static char *kwlist[] = {"timeout_ms", NULL};
+    Sint32 timeout_ms = -1;
     SDL_Event ev;
-    if (!PyArg_ParseTuple(args, "i:wait_event", &timeout_ms)) {
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "|i:wait_event", kwlist, &timeout_ms)) {
         return NULL;
     }
     /* wait_event does not touch any handle, so it runs without the module
@@ -344,8 +353,8 @@ static PyMethodDef events_methods[] = {
      "poll_event() -> Event | None\n\nReturn the next event from the queue, or None if none is "
      "pending."},
     {"poll_events", sdl_py_poll_events, METH_NOARGS, sdl_poll_events_doc},
-    {"wait_event", sdl_py_wait_event, METH_VARARGS,
-     "wait_event(timeout_ms) -> Event | None\n\nWait up to timeout_ms milliseconds for an event "
+    {"wait_event", (PyCFunction)(void (*)(void))sdl_py_wait_event, METH_VARARGS | METH_KEYWORDS,
+     "wait_event(timeout_ms=-1) -> Event | None\n\nWait up to timeout_ms milliseconds for an event "
      "(negative waits forever)."},
     {NULL, NULL, 0, NULL}};
 
@@ -364,6 +373,7 @@ sdl_events_module(PyObject *m)
                Py_TPFLAGS_DEFAULT,
                (PyType_Slot[]){
                    {Py_tp_doc, (void *)"Event()\n\nAn immutable snapshot of an SDL_Event."},
+                   {Py_tp_repr, event_repr},
                    {Py_tp_getset, event_getset},
                    {Py_tp_new, PyType_GenericNew},
                    {0, NULL},
