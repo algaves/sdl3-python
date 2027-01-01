@@ -16,7 +16,7 @@ A minimal windowed event loop:
    while running:
        for event in sdl3.poll_events():
            if event.type == sdl3.EVENT_QUIT or (
-               event.type == sdl3.EVENT_KEY_DOWN and event.key == sdl3.SDLK_ESCAPE
+               event.type == sdl3.EVENT_KEY_DOWN and event.key == sdl3.K_ESCAPE
            ):
                running = False
 
@@ -41,6 +41,6 @@ Resources
 * :func:`sdl3.init` / :func:`sdl3.quit` initialize and shut down SDL subsystems.
 * :func:`sdl3.poll_events`, :func:`sdl3.poll_event`, and :func:`sdl3.pump_events`
   drive the event queue; :class:`sdl3.Event` exposes ``type`` and payload data.
-* ``sdl3.SDLK_*`` constants identify keys (for example ``sdl3.SDLK_ESCAPE``).
+* ``sdl3.K_*`` constants identify keys (for example ``sdl3.K_ESCAPE``).
 * :class:`sdl3.Window` and :class:`sdl3.Renderer` handle drawing; SDL errors
   are raised as :class:`sdl3.SdlError`.

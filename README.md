@@ -7,7 +7,7 @@
 ![Docs](https://img.shields.io/badge/docs-sphinx-blue?style=flat-square)
 ![License](https://img.shields.io/badge/license-Zlib-green?style=flat-square)
 
-Python 3.8+ bindings for SDL3 3.4 (`import sdl3`).
+Modern, lightweight **Python 3.8–3.15** bindings for **SDL 3.4** — with free-threading support, `asyncio` file I/O, and static SDL3 bundling (`import sdl3`).
 
 ## Install
 
@@ -15,13 +15,7 @@ Python 3.8+ bindings for SDL3 3.4 (`import sdl3`).
 pip install sdl3-python
 ```
 
-To build from source, a C11 compiler, CMake 3.16+, and development headers for
-libpng and FreeType are required. SDL3 3.4.22 and the default satellite
-libraries are downloaded and built statically via CMake:
-
-```sh
-pip install -e .
-```
+Precompiled wheels are published for Windows (`x86`, `AMD64`, `ARM64`) and Linux `aarch64`. On Linux `x86_64`/musl and macOS, `pip` builds cleanly from source via CMake and `scikit-build-core`.
 
 ## Quickstart
 
@@ -36,7 +30,7 @@ running = True
 while running:
     for event in sdl3.poll_events():
         if event.type == sdl3.EVENT_QUIT or (
-            event.type == sdl3.EVENT_KEY_DOWN and event.key == sdl3.SDLK_ESCAPE
+            event.type == sdl3.EVENT_KEY_DOWN and event.key == sdl3.K_ESCAPE
         ):
             running = False
 
@@ -49,22 +43,22 @@ window.close()
 sdl3.quit()
 ```
 
-Runnable demos for every module live in `examples/`.
+Runnable demos live in [`examples/`](https://github.com/algaves/sdl3-python/tree/main/examples) and full guides are available in the [documentation](https://algaves.github.io/sdl3-python/).
 
 ## Development
 
 ```sh
-ruff check .
-mypy
+pip install --no-build-isolation -e ".[dev]"
+ruff check src/ tests/ examples/
+mypy src/sdl3
 pytest
-make -C docs html        # build Sphinx docs (uses .venv-docs)
-make -C docs livehtml    # live-reload preview at http://127.0.0.1:8000
+make -C docs livehtml    # http://127.0.0.1:8000
 ```
-
-See `docs/architecture.rst` and `docs/development.rst` for internals, C tooling
-(`clang-format` / `clang-tidy`), compatibility macros, and free-threading
-details.
 
 ## License
 
-[Zlib](LICENSE.md)
+[Zlib](https://github.com/algaves/sdl3-python/blob/main/LICENSE.md)
+
+---
+
+*Development @ Algaves 2026*

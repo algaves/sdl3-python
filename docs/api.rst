@@ -29,7 +29,7 @@ category:
        events, input, and satellite modules: ``sdl3.image``, ``sdl3.ttf``,
        ``sdl3.mixer``, ``sdl3.net``, ``sdl3.gpu``, ``sdl3.shadercross``)
    * - :doc:`reference/constants`
-     - ``INIT_*``, ``WINDOW_*``, ``EVENT_*``, ``AUDIO_*``, ``SDLK_*``, and
+     - ``INIT_*``, ``WINDOW_*``, ``EVENT_*``, ``AUDIO_*``, ``K_*``, and
        satellite constants (``TTF_STYLE_*``, ``GPU_SHADERFORMAT_*``,
        ``GPUSHADERSTAGE_*``, ``SHADERCROSS_SHADERSTAGE_*``)
 

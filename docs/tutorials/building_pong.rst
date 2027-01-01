@@ -77,7 +77,7 @@ Esc   Quit
 ===== ===================================================
 
 State transitions are handled on :data:`sdl3.EVENT_KEY_DOWN`, while smooth
-paddle movement reads ``SDLK_W`` and ``SDLK_S`` from
+paddle movement reads ``K_W`` and ``K_S`` from
 :func:`sdl3.get_keyboard_state`.
 
 Where to go next

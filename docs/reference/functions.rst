@@ -50,7 +50,7 @@ Module-level functions in :mod:`sdl3` are grouped by subsystem below.
      - Wait up to ``timeout_ms`` ms for an :class:`Event`
    * - :func:`get_keyboard_state`
      - Input
-     - Return set of currently held ``SDLK_*`` key codes
+     - Return set of currently held ``K_*`` key codes
    * - :func:`get_joysticks`
      - Input
      - Return connected joystick instance IDs

@@ -34,7 +34,7 @@ actions such as toggling pause, confirming menus, or quitting on Escape:
                f"key down key={event.key} "
                f"scancode={event.scancode} mod={event.mod}"
            )
-           if event.key == sdl3.SDLK_ESCAPE:
+           if event.key == sdl3.K_ESCAPE:
                running = False
 
 Each :class:`sdl3.Event` is an immutable snapshot with properties for its
@@ -56,13 +56,13 @@ frame rate:
    sdl3.pump_events()
    held = sdl3.get_keyboard_state()
 
-   if sdl3.SDLK_A in held or sdl3.SDLK_LEFT in held:
+   if sdl3.K_A in held or sdl3.K_LEFT in held:
        x -= SPEED * dt
-   if sdl3.SDLK_D in held or sdl3.SDLK_RIGHT in held:
+   if sdl3.K_D in held or sdl3.K_RIGHT in held:
        x += SPEED * dt
-   if sdl3.SDLK_W in held or sdl3.SDLK_UP in held:
+   if sdl3.K_W in held or sdl3.K_UP in held:
        y -= SPEED * dt
-   if sdl3.SDLK_S in held or sdl3.SDLK_DOWN in held:
+   if sdl3.K_S in held or sdl3.K_DOWN in held:
        y += SPEED * dt
 
    # Keep the square inside the current window bounds.

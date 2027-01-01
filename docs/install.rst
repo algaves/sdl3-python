@@ -4,18 +4,23 @@ Installation
 Platform availability
 ---------------------
 
-Precompiled wheels are published for **Windows**. On **Linux** and **macOS**,
-``pip`` automatically builds the package from the source distribution (``sdist``):
+Precompiled wheels are published for **Windows** and **Linux aarch64 (ARM64)**.
+On **Linux x86_64**, **Linux musl**, and **macOS**, ``pip`` automatically
+builds the package from the source distribution (``sdist``):
 
-=================== ============== =========================
-Platform            Architecture   Distribution
-=================== ============== =========================
-Windows             x86 (32-bit)   Wheel (Python 3.8–3.15)
-Windows             AMD64 (64-bit) Wheel (Python 3.8–3.15)
-Windows             ARM64          Wheel (Python 3.11–3.15)
-Linux (glibc/musl)  All            Source (``sdist``)
-macOS               All            Source (``sdist``)
-=================== ============== =========================
+=================== ================ ============================
+Platform            Architecture     Distribution
+=================== ================ ============================
+Windows             x86 (32-bit)     Wheel (Python 3.8–3.15)
+Windows             AMD64 (64-bit)   Wheel (Python 3.8–3.15)
+Windows             ARM64            Wheel (Python 3.11–3.15)
+Linux               aarch64 (ARM64)  Wheel (Python 3.10–3.15)
+Linux               x86_64           Source (``sdist``)
+Linux (musl)        All              Source (``sdist``)
+Linux               armv7l           Experimental / source
+macOS               All              Source (``sdist``)
+Pyodide / Wasm      wasm32           Evolving (Python 3.10+)
+=================== ================ ============================
 
 .. code-block:: console
 
