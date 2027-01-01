@@ -36,6 +36,29 @@ I/O modules
    Hybrid asynchronous I/O surface backed by ``SDL_asyncio``: exposes the
    low-level ``AsyncIOQueue`` API alongside Python ``async``/``await`` helpers.
 
+Extended SDL3 3.4 submodules (``v2026a3``)
+-------------------------------------------
+
+* **Input**: ``sdl3.mouse`` (state, warp, visibility, ``Cursor``),
+  ``sdl3.touch`` (devices, fingers, ``SDL_pen`` flags/axes),
+  ``sdl3.sensor`` (``SensorType``, ``SensorInfo``, ``Sensor``),
+  ``sdl3.haptic`` (``get_ids``, ``Haptic`` rumble).
+* **Lifecycle, System & UI**: ``sdl3.app`` (``AppResult``, ``run``, ``App``
+  over ``SDL_EnterAppMainCallbacks``), ``sdl3.timer`` (ticks, perf counters,
+  delays, ``SDL_time``), ``sdl3.system`` (clipboard, hints, log, power, locale,
+  cpuinfo, misc), ``sdl3.ui`` (``message_box``, platform tray guards).
+* **I/O & Storage**: ``sdl3.properties`` (``MutableMapping`` over
+  ``SDL_PropertiesID``), ``sdl3.filesystem`` (``Path``-native queries/ops),
+  ``sdl3.storage`` (``Storage`` containers), ``sdl3.process`` (desktop
+  subprocess wrapper).
+* **Media & Graphics**: ``sdl3.rect`` (``Point``, ``FPoint``, ``Rect``,
+  ``FRect``), ``sdl3.blendmode`` (``BlendMode``, ``compose``),
+  ``sdl3.camera`` (``CameraPosition``, ``Camera``), ``sdl3.vulkan``,
+  ``sdl3.metal`` (macOS/iOS), ``sdl3.gl`` (``GLContext`` and attributes).
+* **Low-level & Sync**: ``sdl3.guid`` (``GUID``), ``sdl3.hidapi``
+  (``HidDevice``), ``sdl3.loadso`` (``SharedObject``), ``sdl3.thread``
+  (``Mutex``, ``AtomicInt``, ``ThreadPriority``).
+
 Satellite modules
 -----------------
 
