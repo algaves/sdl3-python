@@ -111,6 +111,7 @@ and :attr:`Renderer.vsync`. :attr:`Renderer.blend_mode` takes the values of
 .. data:: PIXELFORMAT_ABGR8888
 .. data:: PIXELFORMAT_BGRA8888
 .. data:: PIXELFORMAT_RGBA32
+.. data:: PIXELFORMAT_RGB24
 
 Event types (``EVENT_*``)
 -------------------------

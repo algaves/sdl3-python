@@ -38,7 +38,7 @@ Resource lifecycle (``with``, ``.close()``, and ``del``)
      - 2D hardware/software renderer bound to a :class:`Window`
    * - :class:`Surface`
      - Windowing & rendering
-     - CPU-side pixel buffer (from ``sdl3.image`` or ``Font.render_text``)
+     - CPU-side pixel buffer; supports the buffer protocol (see :doc:`/numpy`)
    * - :class:`Texture`
      - Windowing & rendering
      - GPU-side texture created from a :class:`Surface`

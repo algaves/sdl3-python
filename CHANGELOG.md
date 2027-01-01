@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [2027a0] - Unreleased
 
 ### Added
+- NumPy interoperability without a dependency: `Surface` supports the buffer protocol and `__array_interface__`, and gains a constructor, `from_buffer`, `from_array` and `update`; `PIXELFORMAT_RGB24`; `numpy` extra (#47).
 - Errors: `SdlMemoryError` (also a `MemoryError`), `set_error`, `clear_error`, `check_error`, `error_scope` and `SdlError.from_sdl` (#48).
 - Video: display enumeration and modes (`get_displays`, `DisplayMode`, ...), new `Window` properties (size limits, opacity, fullscreen, borders, grabs) and `Window.set_icon` (#39).
 - Render: `Renderer` blend mode, clip, viewport, scale, logical presentation, vsync and render-target properties; `create_texture`, point/line drawing and `draw_geometry` (#42).
@@ -20,6 +21,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 - SDL out-of-memory failures raise `SdlMemoryError`.
+- `Surface()` now needs `width` and `height` (it used to return a closed surface).
+- `Storage.write_file` accepts any bytes-like object, not only read-only ones.
 - `wait_event` releases the GIL and checks for signals.
 - Inside the `app.run` event callback, pump, poll and wait no longer pump.
 - A second `Renderer.__init__`, or drawing another renderer's texture, raises `ValueError`.
@@ -27,6 +30,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `quit()` now destroys GPU devices, and `quit_subsystem(INIT_VIDEO)` does not stop video while a GPU device is open.
 
 ### Fixed
+- Pyodide: pressing a key in the browser raised a linking error (`emscripten_compute_dom_pk_code`).
+- Pyodide: `app.run` crashed the runtime; it and message boxes now raise `NotImplementedError`.
+- Pyodide: `sdl3.asyncio.load_file` and `open` failed for lack of threads.
 - A failed SDL call no longer reports the message left by an earlier one, and a truncated or non-UTF-8 message no longer raises `UnicodeDecodeError`.
 - A `Window` kept after `quit()` no longer reaches SDL as a dangling pointer.
 - `quit_subsystem(INIT_AUDIO)` no longer leaves `AudioDevice` with a freed stream.

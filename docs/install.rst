@@ -162,12 +162,33 @@ targeting **Python 3.10+** (Pyodide does not support Python 3.8 or 3.9).
 
 * ``CMakeLists.txt`` enforces Python >= 3.10 when building under
   ``EMSCRIPTEN``, keeps ``SDL_STATIC ON``, enables position-independent code,
-  and defaults ``PYSDL3_WITH_NET=OFF`` and ``PYSDL3_WITH_SHADERCROSS=OFF``.
+  and defaults ``PYSDL3_WITH_TTF``, ``PYSDL3_WITH_NET`` and
+  ``PYSDL3_WITH_SHADERCROSS`` to ``OFF``.
 * Single-threaded builds without Emscripten pthreads safely disable
   ``PYSDL3_LOCK`` in ``src/native/common.h``.
 * In the browser, use a non-blocking loop (``await asyncio.sleep(1 / 60)`` or
   ``requestAnimationFrame``) instead of a blocking ``while running:`` loop so
   the tab remains responsive. See ``examples/web/pyodide_demo.html``.
+
+Limitations
+~~~~~~~~~~~
+
+These raise :class:`NotImplementedError` on Emscripten:
+
+* ``sdl3.app.run`` (SDL's main callbacks). Drive your own loop with
+  ``await asyncio.sleep(...)`` instead.
+* ``sdl3.ui`` message boxes (``ui.tray_supported()`` returns ``False``).
+* ``sdl3.process``, ``sdl3.hidapi`` and ``sdl3.loadso``.
+
+The build has no GPU backend (``sdl3.gpu.get_drivers()`` is empty), so
+``sdl3.gpu.Device()`` raises :class:`SdlError`. Draw with ``sdl3.Renderer``.
+
+Pyodide has no threads, which also means:
+
+* ``sdl3.asyncio`` polls from the running event loop instead of a reaper thread.
+* SDL error messages are cut at 127 bytes.
+* Blocking calls such as ``time.sleep`` or ``wait_event`` freeze the page, and
+  audio callbacks (recording included) cannot run while they do.
 
 To build a ``wasm32`` wheel locally with the matching Emscripten SDK:
 
