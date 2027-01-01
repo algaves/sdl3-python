@@ -617,7 +617,7 @@ AsyncIO_read_async(PyObject *self_obj, PyObject *args, PyObject *kwds)
             errmsg = "AsyncIO is closed";
         } else {
             ok = SDL_ReadAsyncIO(self->io, buf, (Uint64)offset, (Uint64)size, queue,
-                                 (void *)(uintptr_t)token);
+                                 (void *)(uintptr_t)token /* NOLINT(performance-no-int-to-ptr) */);
             if (!ok) {
                 pysdl3_capture_error(errbuf, sizeof errbuf);
             }
@@ -679,7 +679,7 @@ AsyncIO_write_async(PyObject *self_obj, PyObject *args, PyObject *kwds)
             errmsg = "AsyncIO is closed";
         } else {
             ok = SDL_WriteAsyncIO(self->io, view.buf, (Uint64)offset, (Uint64)view.len, queue,
-                                  (void *)(uintptr_t)token);
+                                  (void *)(uintptr_t)token /* NOLINT(performance-no-int-to-ptr) */);
             if (!ok) {
                 pysdl3_capture_error(errbuf, sizeof errbuf);
             }
@@ -729,7 +729,8 @@ AsyncIO_close_async(PyObject *self_obj, PyObject *args, PyObject *kwds)
         } else {
             SDL_AsyncIO *io = self->io;
             self->io = NULL;
-            ok = SDL_CloseAsyncIO(io, true, queue, (void *)(uintptr_t)token);
+            ok = SDL_CloseAsyncIO(io, true, queue,
+                                  (void *)(uintptr_t)token /* NOLINT(performance-no-int-to-ptr) */);
             if (!ok) {
                 self->io = io;
                 pysdl3_capture_error(errbuf, sizeof errbuf);
@@ -877,7 +878,8 @@ py_asyncio_load_file(PyObject *m, PyObject *args, PyObject *kwds)
     PYSDL3_LOCK(st);
     SDL_AsyncIOQueue *queue = asyncio_queue_ptr_locked(st, queue_obj, &errmsg);
     if (queue) {
-        ok = SDL_LoadFileAsync(path, queue, (void *)(uintptr_t)token);
+        ok = SDL_LoadFileAsync(path, queue,
+                               (void *)(uintptr_t)token /* NOLINT(performance-no-int-to-ptr) */);
         if (!ok) {
             pysdl3_capture_error(errbuf, sizeof errbuf);
         }
