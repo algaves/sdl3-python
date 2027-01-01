@@ -84,7 +84,7 @@ def test_convert_without_device() -> None:
         stream.put_data(bytearray(samples(10)))
         stream.clear()
         assert stream.available == 0
-        assert stream.get_data(10**12) == b""
+        assert stream.get_data(sys.maxsize) == b""
         stream.unbind()
 
 
@@ -180,6 +180,9 @@ def test_device_released() -> None:
         assert sys.getrefcount(dev) == before
 
 
+@pytest.mark.skipif(
+    sys.platform == "emscripten", reason="a blocking wait starves the browser's audio callback"
+)
 def test_recording() -> None:
     with sdl3.AudioDevice(device_id=RECORDING) as mic:
         assert mic.recording
@@ -280,6 +283,7 @@ def test_stream_without_audio_init() -> None:
     stream.close()
 
 
+@pytest.mark.skipif(sys.platform == "emscripten", reason="Emscripten has no threads")
 def test_threads_racing_close() -> None:
     with sdl3.AudioDevice() as dev:
         for _ in range(20):

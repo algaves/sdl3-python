@@ -112,7 +112,8 @@ def test_payload_survives_the_queue(event_type: int, fields: dict[str, Any]) -> 
     assert len(peeked) == len(polled) == 1
     sdl3.quit()  # Event objects do not depend on SDL's memory
     for event in (peeked[0], polled[0]):
-        assert event.timestamp > 0
+        # Ticks start at SDL's first call, and the browser clock is coarse.
+        assert event.timestamp > 0 or sys.platform == "emscripten"
         for name, value in fields.items():
             assert getattr(event, name) == value
             assert type(getattr(event, name)) is type(value)
@@ -252,6 +253,7 @@ def test_pushed_strings_outlive_many_flushes_and_repushes() -> None:
     assert [e.text for e in sdl3.poll_events() if e.type == sdl3.EVENT_TEXT_INPUT] == ["kept"]
 
 
+@pytest.mark.skipif(sys.platform == "emscripten", reason="Emscripten has no threads")
 @pytest.mark.usefixtures("events")
 def test_wait_event_is_woken_by_another_thread() -> None:
     def push_later() -> None:
@@ -277,6 +279,7 @@ def test_wait_event_times_out() -> None:
     assert 0.1 < time.monotonic() - start < 5
 
 
+@pytest.mark.skipif(sys.platform == "emscripten", reason="Emscripten has no threads")
 def test_quit_ends_a_wait_in_another_thread() -> None:
     out = run_isolated(
         """
@@ -506,6 +509,7 @@ def test_quit_inside_a_callback() -> None:
     assert sdl3.poll_event() is None
 
 
+@pytest.mark.skipif(sys.platform == "emscripten", reason="Emscripten has no threads")
 def test_pushing_from_threads_while_watching() -> None:
     out = run_isolated(
         """
@@ -539,6 +543,7 @@ print("ok")
     assert out.strip() == "ok"
 
 
+@pytest.mark.skipif(sys.platform == "emscripten", reason="Emscripten has no processes")
 def test_exit_with_hooks_installed() -> None:
     out = run_isolated(
         """
@@ -555,6 +560,7 @@ print("bye")
 # app.run
 
 
+@pytest.mark.skipif(sys.platform == "emscripten", reason="app.run is not supported on Emscripten")
 def test_app_events_are_filtered_watched_and_keep_their_text() -> None:
     texts: list[str] = []
     watched: list[str] = []
@@ -584,6 +590,7 @@ def test_app_events_are_filtered_watched_and_keep_their_text() -> None:
         sdl3.quit()
 
 
+@pytest.mark.skipif(sys.platform == "emscripten", reason="app.run is not supported on Emscripten")
 def test_app_survives_quit_inside_on_event() -> None:
     texts: list[str] = []
 
@@ -603,6 +610,7 @@ def test_app_survives_quit_inside_on_event() -> None:
     assert texts == ["one"]
 
 
+@pytest.mark.skipif(sys.platform == "emscripten", reason="app.run is not supported on Emscripten")
 def test_app_events_survive_reinit_outside_on_event() -> None:
     texts: list[str] = []
 
@@ -622,6 +630,7 @@ def test_app_events_survive_reinit_outside_on_event() -> None:
     assert texts == ["fresh"]
 
 
+@pytest.mark.skipif(sys.platform == "emscripten", reason="app.run is not supported on Emscripten")
 def test_app_lifecycle_push_does_not_deadlock() -> None:
     out = run_isolated(
         """

@@ -81,6 +81,7 @@ print("finished")
 """
 
 
+@pytest.mark.skipif(sys.platform == "emscripten", reason="app.run is not supported on Emscripten")
 def test_app_run_ends_while_threads_wait_for_events() -> None:
     _run(WAITERS)
 
@@ -109,6 +110,7 @@ print("finished")
 """
 
 
+@pytest.mark.skipif(sys.platform == "emscripten", reason="app.run is not supported on Emscripten")
 @needs_mixer
 @pytest.mark.parametrize("after", ["", "sdl3.quit()"], ids=["drop", "quit"])
 def test_mixer_outlives_app_run(after: str) -> None:
@@ -145,6 +147,7 @@ print("finished")
 """
 
 
+@pytest.mark.skipif(sys.platform == "emscripten", reason="app.run is not supported on Emscripten")
 def test_app_run_invalidates_windows() -> None:
     _run(WINDOW)
 
@@ -194,6 +197,7 @@ print("finished")
 """
 
 
+@pytest.mark.skipif(sys.platform == "emscripten", reason="Emscripten has no processes")
 @pytest.mark.parametrize("close", ["device.close()", "del device"], ids=["close", "dealloc"])
 def test_event_hooks_after_device_held_video_last(close: str) -> None:
     _run(DEVICE.format(close=close))
@@ -220,6 +224,7 @@ print("finished")
 """
 
 
+@pytest.mark.skipif(sys.platform == "emscripten", reason="Emscripten has no processes")
 @needs_mixer
 @pytest.mark.parametrize("close", ["m.close()", "del m"], ids=["close", "dealloc"])
 def test_event_hooks_after_mixer_held_events_last(close: str) -> None:

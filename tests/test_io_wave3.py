@@ -142,6 +142,7 @@ def test_storage_open_file_roundtrip(tmp_path: Path) -> None:
         sdl3.quit()
 
 
+@pytest.mark.skipif(sys.platform == "emscripten", reason="Emscripten has no processes")
 def test_process_echo_stdout() -> None:
     sdl3.init(0)
     try:

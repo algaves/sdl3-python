@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import threading
 from typing import TYPE_CHECKING
 
@@ -67,7 +68,10 @@ def test_long_multibyte_message() -> None:
     sdl3.set_error(message)
     with pytest.raises(sdl3.SdlError) as info:
         sdl3.check_error()
-    assert str(info.value) == message
+    expected = message
+    if sys.platform == "emscripten":  # SDL keeps 127 bytes of message without threads
+        expected = message.encode()[:127].decode(errors="replace")
+    assert str(info.value) == expected
 
 
 @pytest.mark.parametrize("caught", [MemoryError, sdl3.SdlError, RuntimeError])
@@ -107,6 +111,7 @@ def test_failed_call_ignores_stale_error() -> None:
     assert "stale message" not in str(info.value)
 
 
+@pytest.mark.skipif(sys.platform == "emscripten", reason="Emscripten has no threads")
 def test_errors_are_thread_local() -> None:
     sdl3.set_error("main")
     seen: list[str] = []
@@ -198,4 +203,5 @@ def test_truncated_multibyte_message(tmp_path: Path, prefix: str) -> None:
     path = path / ("é" * 100) / ("é" * 100) / ("é" * 100)
     with pytest.raises(sdl3.SdlError) as info:
         sdl3.IOStream.from_file(path, "rb")
-    assert "é" * 100 in str(info.value)
+    assert str(info.value).startswith("Couldn't open ")
+    assert ("é" * 100 in str(info.value)) or sys.platform == "emscripten"  # 127 bytes there

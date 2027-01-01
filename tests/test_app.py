@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import sys
 
 import pytest
 
@@ -17,6 +18,7 @@ def test_app_result_enum() -> None:
     assert app.AppResult.FAILURE == 2
 
 
+@pytest.mark.skipif(sys.platform == "emscripten", reason="app.run is not supported on Emscripten")
 def test_app_run_callbacks_lifecycle() -> None:
     events: list[str] = []
     quit_results: list[app.AppResult] = []
@@ -43,6 +45,7 @@ def test_app_run_callbacks_lifecycle() -> None:
     assert quit_results == [app.AppResult.SUCCESS]
 
 
+@pytest.mark.skipif(sys.platform == "emscripten", reason="app.run is not supported on Emscripten")
 def test_app_subclass() -> None:
     log: list[str] = []
 
@@ -63,6 +66,7 @@ def test_app_subclass() -> None:
     assert log == ["init:1", "iterate", "quit:SUCCESS"]
 
 
+@pytest.mark.skipif(sys.platform == "emscripten", reason="app.run is not supported on Emscripten")
 def test_app_exception_propagation() -> None:
     quit_seen: list[app.AppResult] = []
 
@@ -86,3 +90,11 @@ def test_event_data_default_empty() -> None:
             assert ev.data == ()
     finally:
         sdl3.quit()
+
+
+@pytest.mark.skipif(sys.platform != "emscripten", reason="Emscripten only")
+def test_app_run_is_rejected_on_emscripten() -> None:
+    called: list[str] = []
+    with pytest.raises(NotImplementedError, match="Emscripten"):
+        app.run(iterate=lambda: called.append("iterate") or app.AppResult.SUCCESS)
+    assert called == []

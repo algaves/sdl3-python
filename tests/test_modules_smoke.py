@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import os
 import socket
+import sys
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -213,4 +214,8 @@ def test_sensor_module() -> None:
 
 def test_app_module() -> None:
     app = _import_optional("app")
+    if sys.platform == "emscripten":
+        with pytest.raises(NotImplementedError):
+            app.run(iterate=lambda: app.AppResult.SUCCESS, argv=["smoke"])
+        return
     assert app.run(iterate=lambda: app.AppResult.SUCCESS, argv=["smoke"]) == app.AppResult.SUCCESS

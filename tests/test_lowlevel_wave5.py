@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import sys
 
 import pytest
 
@@ -34,6 +35,7 @@ def test_guid_roundtrip_equality_hash() -> None:
         guid.GUID(b"\x00" * 17)
 
 
+@pytest.mark.skipif(sys.platform == "emscripten", reason="HIDAPI is not supported on Emscripten")
 def test_hidapi_init_enumerate_exit() -> None:
     hidapi.init()
     try:
@@ -48,6 +50,9 @@ def test_hidapi_init_enumerate_exit() -> None:
         hidapi.exit()
 
 
+@pytest.mark.skipif(
+    sys.platform == "emscripten", reason="dynamic loading is not supported on Emscripten"
+)
 def test_loadso_invalid_path() -> None:
     with pytest.raises(sdl3.SdlError):
         loadso.SharedObject("/nonexistent/path/to/libpysdl3_does_not_exist.so")
@@ -56,7 +61,7 @@ def test_loadso_invalid_path() -> None:
 def test_thread_id_and_priority() -> None:
     tid = thread.current_thread_id()
     assert isinstance(tid, int)
-    assert tid != 0
+    assert tid != 0 or sys.platform == "emscripten"  # no threads, no ids
 
     assert thread.ThreadPriority.LOW == 0
     assert thread.ThreadPriority.NORMAL == 1
