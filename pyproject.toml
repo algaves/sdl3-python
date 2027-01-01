@@ -1,6 +1,6 @@
 [build-system]
-requires = ["setuptools>=61", "wheel"]
-build-backend = "setuptools.build_meta"
+requires = ["scikit-build-core>=0.10"]
+build-backend = "scikit_build_core.build"
 
 [project]
 name = "sdl3-python"
@@ -8,8 +8,68 @@ version = "2026a2"
 requires-python = ">=3.8"
 description = "Python bindings for SDL3 3.4"
 readme = "README.md"
+authors = [
+    { name = "Algaves", email = "sealtiel@algaves.com" },
+]
+maintainers = [
+    { name = "Algaves", email = "sealtiel@algaves.com" },
+]
+license = { file = "LICENSE.md" }
+keywords = [
+    "sdl3",
+    "sdl",
+    "sdl3-image",
+    "sdl3-ttf",
+    "sdl3-mixer",
+    "sdl3-net",
+    "sdl3-gpu",
+    "shadercross",
+    "gamedev",
+    "games",
+    "game-engine",
+    "graphics",
+    "2d",
+    "3d",
+    "gpu",
+    "shaders",
+    "audio",
+    "mixer",
+    "fonts",
+    "ttf",
+    "image",
+    "networking",
+    "asyncio",
+    "window",
+    "input",
+    "gamepad",
+    "joystick",
+    "multimedia",
+    "cross-platform",
+    "bindings",
+    "python",
+    "c-extension",
+    "free-threading",
+    "pyodide",
+    "webassembly",
+]
 dependencies = []
 classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: MacOS X",
+    "Environment :: WebAssembly :: Emscripten",
+    "Environment :: Win32 (MS Windows)",
+    "Environment :: X11 Applications",
+    "Framework :: AsyncIO",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: zlib/libpng License",
+    "Natural Language :: English",
+    "Operating System :: MacOS :: MacOS X",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: Microsoft :: Windows :: Windows 7",
+    "Operating System :: Microsoft :: Windows :: Windows 10",
+    "Operating System :: Microsoft :: Windows :: Windows 11",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: C",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.8",
     "Programming Language :: Python :: 3.9",
@@ -19,10 +79,29 @@ classifiers = [
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
     "Programming Language :: Python :: 3.15",
+    "Programming Language :: Python :: Implementation :: CPython",
     "Programming Language :: Python :: Free Threading :: 3 - Stable",
-    "Programming Language :: C",
     "Topic :: Games/Entertainment",
+    "Topic :: Games/Entertainment :: Arcade",
+    "Topic :: Games/Entertainment :: Simulation",
+    "Topic :: Multimedia",
+    "Topic :: Multimedia :: Graphics",
+    "Topic :: Multimedia :: Graphics :: 3D Rendering",
+    "Topic :: Multimedia :: Sound/Audio",
+    "Topic :: Multimedia :: Sound/Audio :: Mixers",
+    "Topic :: Multimedia :: Sound/Audio :: Players",
+    "Topic :: Software Development :: Libraries",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Topic :: System :: Networking",
+    "Typing :: Typed",
 ]
+
+[project.urls]
+Homepage = "https://github.com/algaves/sdl3-python"
+Repository = "https://github.com/algaves/sdl3-python"
+Documentation = "https://algaves.github.io/sdl3-python/"
+Issues = "https://github.com/algaves/sdl3-python/issues"
+Changelog = "https://github.com/algaves/sdl3-python/releases"
 
 [project.optional-dependencies]
 dev = ["mypy==1.14.1", "ruff>=0.17", "pytest>=7"]
@@ -48,12 +127,20 @@ python_version = "3.8"
 strict = true
 files = ["src/sdl3"]
 
-[tool.setuptools]
-packages = ["sdl3"]
-package-dir = {"" = "src"}
+[tool.scikit-build]
+minimum-version = "0.10"
+cmake.build-type = "Release"
+wheel.packages = ["src/sdl3"]
 
-[tool.setuptools.package-data]
-sdl3 = ["*.pyi", "py.typed"]
+[tool.scikit-build.sdist]
+exclude = [
+    "build",
+    "docs/_build",
+    ".venv*",
+    "examples/**/__pycache__",
+    "src/sdl3/*.so",
+    "src/sdl3/*.pyd",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
