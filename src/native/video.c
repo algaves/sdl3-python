@@ -411,7 +411,7 @@ Window_get_position(PyObject *self_obj, void *Py_UNUSED(closure))
         PyErr_SetString(PyExc_ValueError, errbuf);
         return NULL;
     }
-    return Py_BuildValue("(ii)", x, y);
+    return pysdl3_build_point(x, y);
 }
 
 static int
@@ -426,7 +426,14 @@ Window_set_position(PyObject *self_obj, PyObject *value, void *Py_UNUSED(closure
         return -1;
     }
     int x, y;
-    if (parse_int_pair(value, &x, &y) < 0) {
+    static const char *const names[] = {"x", "y"};
+    PyObject *pair = pysdl3_parse_fields(value, names, 2, 2, "position");
+    if (!pair) {
+        return -1;
+    }
+    int parsed = parse_int_pair(pair, &x, &y);
+    Py_DECREF(pair);
+    if (parsed < 0) {
         return -1;
     }
     bool ok = true;
@@ -1047,7 +1054,7 @@ display_rect(PyObject *module, PyObject *arg, bool(SDLCALL *query)(SDL_DisplayID
     if (!ok) {
         return pysdl3_raise(st, errbuf);
     }
-    return Py_BuildValue("(iiii)", rect.x, rect.y, rect.w, rect.h);
+    return pysdl3_build_rect(&rect);
 }
 
 PyDoc_STRVAR(get_display_bounds_doc, "get_display_bounds(display_id: int) -> tuple\n\n"

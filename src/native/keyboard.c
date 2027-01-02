@@ -307,18 +307,14 @@ sdl_py_text_input_active(PyObject *self, PyObject *args, PyObject *kwds)
 static int
 parse_rect(PyObject *obj, SDL_Rect *rect)
 {
-    PyObject *seq = PySequence_Fast(obj, "rect must be a sequence of 4 ints or None");
+    static const char *const names[] = {"x", "y", "w", "h"};
+    PyObject *seq = pysdl3_parse_fields(obj, names, 4, 4, "rect");
     if (!seq) {
-        return -1;
-    }
-    if (PySequence_Fast_GET_SIZE(seq) != 4) {
-        Py_DECREF(seq);
-        PyErr_SetString(PyExc_ValueError, "rect must have exactly 4 values");
         return -1;
     }
     int *fields[] = {&rect->x, &rect->y, &rect->w, &rect->h};
     for (int i = 0; i < 4; i++) {
-        long value = PyLong_AsLong(PySequence_Fast_GET_ITEM(seq, i));
+        long value = PyLong_AsLong(PyTuple_GET_ITEM(seq, i));
         if (value == -1 && PyErr_Occurred()) {
             Py_DECREF(seq);
             return -1;
@@ -335,7 +331,7 @@ parse_rect(PyObject *obj, SDL_Rect *rect)
 }
 
 PyDoc_STRVAR(set_text_input_area_doc,
-             "set_text_input_area(window: Window, rect: Sequence[int] | None, cursor: int = 0)"
+             "set_text_input_area(window: Window, rect: RectLike | None, cursor: int = 0)"
              " -> None\n\n"
              "Tell the input method where text is being typed: rect is (x, y, w, h) in\n"
              "window coordinates, or None to clear it, and cursor is the cursor offset\n"

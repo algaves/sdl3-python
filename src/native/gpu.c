@@ -2731,14 +2731,15 @@ gpu_parse_color_target(PyObject *item, GpuColorTarget *out)
     Uint32 store = SDL_GPU_STOREOP_STORE;
     int cycle = 0;
     int cycle_resolve = 0;
+    PyObject *clear_color = NULL;
     out->resolve = Py_None;
     if (!gpu_check_tuple(item, "color target") ||
-        !PyArg_ParseTuple(item, "O|(ffff)O&O&O&O&OO&O&pp:ColorTargetInfo", &out->texture,
-                          &info->clear_color.r, &info->clear_color.g, &info->clear_color.b,
-                          &info->clear_color.a, gpu_u32, &load, gpu_u32, &store, gpu_u32,
-                          &info->mip_level, gpu_u32, &info->layer_or_depth_plane, &out->resolve,
-                          gpu_u32, &info->resolve_mip_level, gpu_u32, &info->resolve_layer, &cycle,
+        !PyArg_ParseTuple(item, "O|OO&O&O&O&OO&O&pp:ColorTargetInfo", &out->texture, &clear_color,
+                          gpu_u32, &load, gpu_u32, &store, gpu_u32, &info->mip_level, gpu_u32,
+                          &info->layer_or_depth_plane, &out->resolve, gpu_u32,
+                          &info->resolve_mip_level, gpu_u32, &info->resolve_layer, &cycle,
                           &cycle_resolve) ||
+        (clear_color && pysdl3_parse_fcolor(clear_color, &info->clear_color, "clear_color") < 0) ||
         !gpu_check_enum(load, 0, SDL_GPU_LOADOP_DONT_CARE, "load op") ||
         !gpu_check_enum(store, 0, SDL_GPU_STOREOP_RESOLVE_AND_STORE, "store op")) {
         return false;

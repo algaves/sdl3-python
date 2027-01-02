@@ -35,12 +35,20 @@ pysdl3_quit_all(ModuleState *st)
        The generation bump and the teardown happen under the lock so no other
        thread can be inside an SDL call on a handle while it is destroyed. */
     PyObject *released[2];
+#if PYSDL3_HAS_SOUND
+    /* Waits for the decode in progress; generation changes under both locks. */
+    Py_BEGIN_ALLOW_THREADS;
+    pysdl3_sound_lock(st);
+    Py_END_ALLOW_THREADS;
+#endif
     PYSDL3_LOCK(st);
     pysdl3_events_before_quit(st);
     st->generation++;
+    struct TrayNode *tray_nodes = pysdl3_ui_quit(st);
     pysdl3_gpu_quit(st);
 #if PYSDL3_HAS_TTF
     if (st->ttf_initialized) {
+        pysdl3_ttf_quit(st);
         TTF_Quit();
         st->ttf_initialized = 0;
     }
@@ -63,9 +71,19 @@ pysdl3_quit_all(ModuleState *st)
         st->shadercross_initialized = 0;
     }
 #endif
+#if PYSDL3_HAS_SOUND
+    if (st->sound_initialized) {
+        Sound_Quit(); /* frees every Sound_Sample, before SDL goes away */
+        st->sound_initialized = 0;
+    }
+#endif
     SDL_Quit();
     pysdl3_events_after_quit(st, released);
     PYSDL3_UNLOCK(st);
+#if PYSDL3_HAS_SOUND
+    pysdl3_sound_unlock(st);
+#endif
+    pysdl3_ui_release(tray_nodes);
     Py_XDECREF(released[0]);
     Py_XDECREF(released[1]);
 }
@@ -165,6 +183,14 @@ sdl_py_get_platform(PyObject *Py_UNUSED(self), PyObject *Py_UNUSED(ignored))
     return PyUnicode_FromString(platform ? platform : "");
 }
 
+static PyObject *
+sdl_py_get_revision(PyObject *Py_UNUSED(self), PyObject *Py_UNUSED(ignored))
+{
+    /* SDL_GetRevision returns a static string baked into the SDL build. */
+    const char *revision = SDL_GetRevision();
+    return PyUnicode_FromString(revision ? revision : "");
+}
+
 static PyMethodDef init_methods[] = {
     {"init", (PyCFunction)(void (*)(void))sdl_py_init, METH_VARARGS | METH_KEYWORDS,
      "init(flags=INIT_VIDEO) -> None\n\nInitialize SDL subsystems. Add audio, joystick or "
@@ -184,6 +210,8 @@ static PyMethodDef init_methods[] = {
      "micro)."},
     {"get_platform", sdl_py_get_platform, METH_NOARGS,
      "get_platform() -> str\n\nReturn the name of the platform SDL is running on."},
+    {"get_revision", sdl_py_get_revision, METH_NOARGS,
+     "get_revision() -> str\n\nReturn the revision string of the linked SDL build."},
     {NULL, NULL, 0, NULL}};
 
 #define ADD_INIT_CONSTANT(name, value)                                                             \

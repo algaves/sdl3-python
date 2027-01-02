@@ -348,6 +348,190 @@ sys_open_url(PyObject *self, PyObject *args, PyObject *kwds)
     return pysdl3_check_result(st, ok, errbuf);
 }
 
+/*
+ * Android helpers from SDL_system.h. The SDL declarations only exist on
+ * Android, so the real implementations are compiled only for PYSDL3_OS_ANDROID.
+ * Every other platform maps these names to sys_android_unsupported, which
+ * raises NotImplementedError.
+ */
+#ifdef PYSDL3_OS_ANDROID
+
+#include <jni.h>
+
+static PyObject *
+sys_get_android_sdk_version(PyObject *self, PyObject *Py_UNUSED(ignored))
+{
+    ModuleState *st = pysdl3_state_from_module(self);
+    if (!st) {
+        return NULL;
+    }
+    int level;
+    PYSDL3_LOCK(st);
+    level = SDL_GetAndroidSDKVersion();
+    PYSDL3_UNLOCK(st);
+    return PyLong_FromLong(level);
+}
+
+typedef const char *(*sys_android_path_fn)(void);
+
+/* SDL owns the returned path; copy it while locked and build the str unlocked. */
+static PyObject *
+sys_android_path(PyObject *self, sys_android_path_fn getter)
+{
+    ModuleState *st = pysdl3_state_from_module(self);
+    if (!st) {
+        return NULL;
+    }
+    const char *path = NULL;
+    char *copy = NULL;
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    PYSDL3_LOCK(st);
+    SDL_ClearError();
+    path = getter();
+    if (path) {
+        copy = SDL_strdup(path);
+    } else {
+        pysdl3_capture_error(errbuf, sizeof errbuf);
+    }
+    PYSDL3_UNLOCK(st);
+    if (!path) {
+        return pysdl3_raise(st, errbuf);
+    }
+    if (!copy) {
+        return PyErr_NoMemory();
+    }
+    PyObject *result = PyUnicode_FromString(copy);
+    SDL_free(copy);
+    return result;
+}
+
+static PyObject *
+sys_get_android_internal_storage_path(PyObject *self, PyObject *Py_UNUSED(ignored))
+{
+    return sys_android_path(self, SDL_GetAndroidInternalStoragePath);
+}
+
+static PyObject *
+sys_get_android_external_storage_path(PyObject *self, PyObject *Py_UNUSED(ignored))
+{
+    return sys_android_path(self, SDL_GetAndroidExternalStoragePath);
+}
+
+static PyObject *
+sys_get_android_cache_path(PyObject *self, PyObject *Py_UNUSED(ignored))
+{
+    return sys_android_path(self, SDL_GetAndroidCachePath);
+}
+
+static PyObject *
+sys_get_android_external_storage_state(PyObject *self, PyObject *Py_UNUSED(ignored))
+{
+    ModuleState *st = pysdl3_state_from_module(self);
+    if (!st) {
+        return NULL;
+    }
+    Uint32 state;
+    PYSDL3_LOCK(st);
+    state = SDL_GetAndroidExternalStorageState();
+    PYSDL3_UNLOCK(st);
+    return PyLong_FromUnsignedLong((unsigned long)state);
+}
+
+static PyObject *
+sys_send_android_back_button(PyObject *self, PyObject *Py_UNUSED(ignored))
+{
+    ModuleState *st = pysdl3_state_from_module(self);
+    if (!st) {
+        return NULL;
+    }
+    PYSDL3_LOCK(st);
+    SDL_SendAndroidBackButton();
+    PYSDL3_UNLOCK(st);
+    Py_RETURN_NONE;
+}
+
+static PyObject *
+sys_get_android_jni_env(PyObject *self, PyObject *Py_UNUSED(ignored))
+{
+    ModuleState *st = pysdl3_state_from_module(self);
+    if (!st) {
+        return NULL;
+    }
+    void *env = NULL;
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    PYSDL3_LOCK(st);
+    SDL_ClearError();
+    env = SDL_GetAndroidJNIEnv();
+    if (!env) {
+        pysdl3_capture_error(errbuf, sizeof errbuf);
+    }
+    PYSDL3_UNLOCK(st);
+    if (!env) {
+        return pysdl3_raise(st, errbuf);
+    }
+    /* Valid only on the calling thread; the pointer is an int to Python. */
+    return PyLong_FromVoidPtr(env);
+}
+
+static PyObject *
+sys_get_android_activity(PyObject *self, PyObject *Py_UNUSED(ignored))
+{
+    ModuleState *st = pysdl3_state_from_module(self);
+    if (!st) {
+        return NULL;
+    }
+    void *global = NULL;
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    PYSDL3_LOCK(st);
+    SDL_ClearError();
+    /* SDL returns a local reference, which dies with this thread's native
+       frame. Convert it to a global reference and drop the local one so the
+       Python int stays valid; the caller must DeleteGlobalRef it. */
+    jobject local = (jobject)SDL_GetAndroidActivity();
+    if (!local) {
+        pysdl3_capture_error(errbuf, sizeof errbuf);
+    } else {
+        JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+        if (!env) {
+            /* Cannot release the local ref without the thread's JNIEnv. */
+            pysdl3_capture_error(errbuf, sizeof errbuf);
+        } else {
+            global = (*env)->NewGlobalRef(env, local);
+            (*env)->DeleteLocalRef(env, local);
+            if (!global) {
+                (*env)->ExceptionClear(env);
+                SDL_strlcpy(errbuf, "could not create a JNI global reference to the activity",
+                            sizeof errbuf);
+            }
+        }
+    }
+    PYSDL3_UNLOCK(st);
+    if (!global) {
+        return pysdl3_raise(st, errbuf);
+    }
+    return PyLong_FromVoidPtr(global);
+}
+
+#else /* !PYSDL3_OS_ANDROID */
+
+static PyObject *
+sys_android_unsupported(PyObject *Py_UNUSED(self), PyObject *Py_UNUSED(ignored))
+{
+    PyErr_SetString(PyExc_NotImplementedError, "Android helpers are only available on Android");
+    return NULL;
+}
+
+#define sys_get_android_sdk_version            sys_android_unsupported
+#define sys_get_android_internal_storage_path  sys_android_unsupported
+#define sys_get_android_external_storage_path  sys_android_unsupported
+#define sys_get_android_external_storage_state sys_android_unsupported
+#define sys_get_android_cache_path             sys_android_unsupported
+#define sys_send_android_back_button           sys_android_unsupported
+#define sys_get_android_jni_env                sys_android_unsupported
+#define sys_get_android_activity               sys_android_unsupported
+
+#endif /* PYSDL3_OS_ANDROID */
+
 static PyMethodDef system_module_methods[] = {
     {"sys_clipboard_get_text", sys_clipboard_get_text, METH_NOARGS,
      "sys_clipboard_get_text() -> str\n\nReturn UTF-8 text from the clipboard."},
@@ -377,6 +561,24 @@ static PyMethodDef system_module_methods[] = {
     {"sys_cpu_info", sys_cpu_info, METH_NOARGS, "sys_cpu_info() -> dict[str, int | bool]"},
     {"sys_open_url", (PyCFunction)(void (*)(void))sys_open_url, METH_VARARGS | METH_KEYWORDS,
      "sys_open_url(url) -> None"},
+    {"sys_get_android_sdk_version", sys_get_android_sdk_version, METH_NOARGS,
+     "sys_get_android_sdk_version() -> int\n\nReturn the Android API level (Android only)."},
+    {"sys_get_android_internal_storage_path", sys_get_android_internal_storage_path, METH_NOARGS,
+     "sys_get_android_internal_storage_path() -> str\n\nReturn the app's internal storage path."},
+    {"sys_get_android_external_storage_path", sys_get_android_external_storage_path, METH_NOARGS,
+     "sys_get_android_external_storage_path() -> str\n\nReturn the app's external storage path."},
+    {"sys_get_android_external_storage_state", sys_get_android_external_storage_state, METH_NOARGS,
+     "sys_get_android_external_storage_state() -> int\n\nReturn the external storage state "
+     "bitmask (1 = read, 2 = write, 0 = unavailable)."},
+    {"sys_get_android_cache_path", sys_get_android_cache_path, METH_NOARGS,
+     "sys_get_android_cache_path() -> str\n\nReturn the app's cache path."},
+    {"sys_send_android_back_button", sys_send_android_back_button, METH_NOARGS,
+     "sys_send_android_back_button() -> None\n\nTrigger the Android back button behaviour."},
+    {"sys_get_android_jni_env", sys_get_android_jni_env, METH_NOARGS,
+     "sys_get_android_jni_env() -> int\n\nReturn the JNIEnv pointer of the calling thread."},
+    {"sys_get_android_activity", sys_get_android_activity, METH_NOARGS,
+     "sys_get_android_activity() -> int\n\nReturn a JNI global reference to the activity; "
+     "the caller must release it with DeleteGlobalRef."},
     {NULL, NULL, 0, NULL}};
 
 int
