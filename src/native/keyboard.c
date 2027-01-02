@@ -381,8 +381,10 @@ sdl_py_set_text_input_area(PyObject *self, PyObject *args, PyObject *kwds)
     return pysdl3_check_result(st, ok, errbuf);
 }
 
+/* clang-format off */
 #define KEYWORD_METHOD(name)                                                                       \
     {#name, (PyCFunction)(void (*)(void))sdl_py_##name, METH_VARARGS | METH_KEYWORDS, name##_doc}
+/* clang-format on */
 
 static PyMethodDef keyboard_methods[] = {
     {"get_keyboard_state", sdl_py_get_keyboard_state, METH_NOARGS, get_keyboard_state_doc},

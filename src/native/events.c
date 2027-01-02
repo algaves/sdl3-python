@@ -286,8 +286,10 @@ typedef struct {
     size_t offset;
 } EventFieldSlot;
 
+/* clang-format off */
 #define SLOT(FIELD, FIRST, LAST, KIND, MEMBER)                                                     \
     {F_##FIELD, SDL_EVENT_##FIRST, SDL_EVENT_##LAST, KIND_##KIND, offsetof(SDL_Event, MEMBER)}
+/* clang-format on */
 
 static const EventFieldSlot event_slots[] = {
     SLOT(WINDOW_ID, WINDOW_FIRST, WINDOW_LAST, U32, window.windowID),
@@ -487,8 +489,10 @@ event_get_source(PyObject *self, void *Py_UNUSED(closure))
     return source ? Py_NewRef(source) : PyUnicode_FromString("");
 }
 
+/* clang-format off */
 #define FIELD_GETSET(FIELD, NAME, DOC)                                                             \
     {NAME, event_get_field, NULL, DOC, (void *)&event_fields[F_##FIELD]}
+/* clang-format on */
 
 static PyGetSetDef event_getset[] = {
     {"type", event_get_type, NULL, "SDL event type.", NULL},
@@ -2047,7 +2051,9 @@ PyDoc_STRVAR(event_doc,
              "fields are the attributes that apply to the event type, for example\n"
              "Event(EVENT_MOUSE_WHEEL, wheel_y=1.0).");
 
+/* clang-format off */
 #define EVENT_CONSTANT(NAME) {"EVENT_" #NAME, SDL_EVENT_##NAME}
+/* clang-format on */
 
 static const struct {
     const char *name;

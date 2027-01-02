@@ -4,7 +4,7 @@ All notable changes to `sdl3-python` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [2027a0] - Unreleased
+## [2027a0] - 2027-01-01
 
 ### Added
 - NumPy interoperability without a dependency: `Surface` supports the buffer protocol and `__array_interface__`, and gains a constructor, `from_buffer`, `from_array` and `update`; `PIXELFORMAT_RGB24`; `numpy` extra (#47).
