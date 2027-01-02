@@ -2421,9 +2421,11 @@ Device_repr(PyObject *self_obj)
     return PyUnicode_FromFormat("<Device driver='%s'>", name);
 }
 
+/* clang-format off */
 #define GPU_KW_METHOD(cls, name)                                                                   \
     {#name, (PyCFunction)(void (*)(void))cls##_##name, METH_VARARGS | METH_KEYWORDS,               \
      cls##_##name##_doc}
+/* clang-format on */
 
 static PyMethodDef Device_methods[] = {
     GPU_KW_METHOD(Device, claim_window),
