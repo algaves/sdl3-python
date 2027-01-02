@@ -177,7 +177,8 @@ These raise :class:`NotImplementedError` on Emscripten:
 
 * ``sdl3.app.run`` (SDL's main callbacks). Drive your own loop with
   ``await asyncio.sleep(...)`` instead.
-* ``sdl3.ui`` message boxes (``ui.tray_supported()`` returns ``False``).
+* ``sdl3.ui`` message boxes, file dialogs and trays (``ui.tray_supported()``
+  returns ``False``).
 * ``sdl3.process``, ``sdl3.hidapi`` and ``sdl3.loadso``.
 
 The build has no GPU backend (``sdl3.gpu.get_drivers()`` is empty), so
@@ -248,6 +249,8 @@ Option                       Default   Module
 ``PYSDL3_WITH_MIXER``        ``ON``    ``sdl3.mixer`` (SDL3_mixer)
 ``PYSDL3_WITH_NET``          ``ON``    ``sdl3.net`` (SDL3_net; ``OFF`` on Emscripten)
 ``PYSDL3_WITH_SHADERCROSS``  ``OFF``   ``sdl3.shadercross`` (SDL_shadercross)
+``PYSDL3_WITH_SOUND``        ``OFF``   ``sdl3.sound`` (SDL_sound, see :ref:`install-sound`)
+``PYSDL3_WITH_GFX``          ``OFF``   ``sdl3.gfx`` (SDL3_gfx, a community port)
 ============================ ========= =========================================
 
 Individual formats of SDL3_image, SDL3_mixer and SDL3_ttf have their own
@@ -257,6 +260,24 @@ options; see :ref:`install-codecs`.
 requires large vendored submodules (SPIRV-Cross, SPIRV-Tools, SPIRV-Headers,
 and DXC). If a satellite module is not built, importing it or accessing it as
 ``sdl3.<module>`` raises an ``ImportError`` explaining how to rebuild.
+
+.. _install-sound:
+
+Building with ``sdl3.sound`` (optional)
+---------------------------------------
+
+.. code-block:: console
+
+   CMAKE_ARGS="-DPYSDL3_WITH_SOUND=ON" pip install --no-binary sdl3-python sdl3-python
+
+CMake 3.18 or newer downloads SDL_sound v3.2.0 (a pinned commit) on the first
+build. No system libraries are needed.
+
+The decoders are WAV, AIFF, AU, VOC, FLAC, Ogg Vorbis, MP3 and the ModPlug
+tracker formats; they do not depend on the ``PYSDL3_MIXER_*`` options. Left out
+of the build are MIDI (TiMidity is under the Artistic License, LGPL or GPL),
+Shorten (written from the ``shorten`` codebase, whose license was not confirmed
+to be permissive), headerless RAW and CoreAudio.
 
 .. _install-codecs:
 
@@ -375,6 +396,27 @@ The module is present only if the build included it. Importing it in a
        sdl3_shadercross = None  # built without PYSDL3_WITH_SHADERCROSS=ON
    else:
        sdl3_shadercross = sdl3.shadercross
+
+.. _install-gfx:
+
+Building with ``sdl3.gfx`` (optional)
+-------------------------------------
+
+``sdl3.gfx`` draws shapes and rotates surfaces with SDL3_gfx. That library is a
+community port of SDL_gfx and not an official SDL project, so the module is only
+built on request:
+
+.. code-block:: console
+
+   CMAKE_ARGS="-DPYSDL3_WITH_GFX=ON" pip install --no-binary sdl3-python sdl3-python
+
+* It needs CMake >= 3.18, ``git`` and network access to ``github.com`` on the
+  first build.
+* The sources come from ``https://github.com/sabdul-khabir/SDL3_gfx`` at the
+  fixed commit ``0bbee988bb0caa3e98a9d78c7a2d106925c8275a``. Only the drawing
+  and rotozoom files are compiled, and they are linked statically. There are no
+  further dependencies.
+* SDL3_gfx is distributed under the zlib license, like SDL.
 
 Extras
 ------

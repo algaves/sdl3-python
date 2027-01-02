@@ -27,12 +27,21 @@ Module-level functions in :mod:`sdl3` are grouped by subsystem below.
    * - :func:`was_init`
      - Initialization & lifecycle
      - Return bitmask of initialized subsystems
+   * - :func:`get_pixel_format_details`
+     - Windowing & rendering
+     - Describe a pixel format
+   * - :func:`get_pixel_format_name`
+     - Windowing & rendering
+     - Return the SDL name of a pixel format
    * - :func:`get_version`
      - Info & errors
      - Return linked SDL version as ``(major, minor, micro)``
    * - :func:`get_platform`
      - Info & errors
      - Return the platform name
+   * - :func:`get_revision`
+     - Info & errors
+     - Return the SDL revision string
    * - :func:`get_error`
      - Info & errors
      - Return the last SDL error message
@@ -189,6 +198,8 @@ Version, platform, and errors
 
 .. autofunction:: get_platform
 
+.. autofunction:: get_revision
+
 .. autofunction:: get_error
 
 .. autofunction:: set_error
@@ -209,6 +220,16 @@ caller reads the SDL error. The exception itself is never suppressed.
 
    with sdl3.error_scope(bridge=True):
        load_level()  # if this raises, sdl3.get_error() has the message
+
+Pixel formats
+-------------
+
+These need no initialization. See :class:`PixelFormatDetails` and
+:class:`Palette`.
+
+.. autofunction:: get_pixel_format_details
+
+.. autofunction:: get_pixel_format_name
 
 Video and displays
 ------------------
@@ -277,6 +298,10 @@ callback you can therefore use any ``sdl3`` function, including
 * :func:`quit` removes the filter and every watcher, as does shutting down the
   event subsystem in any other way.
 
+:func:`pump_events`, :func:`poll_event`, :func:`poll_events` and
+:func:`wait_event` also run the callbacks of file dialogs and tray entries, and
+raise :class:`SdlError` if a dialog failed; see :mod:`sdl3.ui`.
+
 Inside the ``event`` callback of :func:`sdl3.app.run` the event functions do not
 pump, because SDL is still iterating over the events it pumped.
 
@@ -333,15 +358,39 @@ Satellite modules
 
 .. autofunction:: load
 
-.. autofunction:: save_png
+.. autofunction:: load_animation
+
+.. autofunction:: load_bytes
+
+.. autofunction:: load_io
 
 .. autofunction:: load_texture
+
+.. autofunction:: load_texture_bytes
+
+.. autofunction:: load_texture_io
+
+.. autofunction:: save_jpg
+
+.. autofunction:: save_png
+
+.. autofunction:: save_webp
 
 .. currentmodule:: sdl3.net
 
 .. autofunction:: resolve_hostname
 
 .. autofunction:: connect
+
+.. autofunction:: get_version
+
+.. autofunction:: get_local_addresses
+
+.. autofunction:: compare_addresses
+
+.. autofunction:: wait_any
+
+.. autofunction:: simulate_resolution_loss
 
 .. currentmodule:: sdl3.gpu
 
@@ -353,8 +402,95 @@ Satellite modules
 
 .. autofunction:: supports_shader_formats
 
+``sdl3.sound`` (optional module, see :ref:`install-sound`) provides:
+
+.. py:function:: sdl3.sound.decode_file(path, ext=None)
+
+   Decode a whole file into a named tuple ``(data, format, channels, freq)``.
+
+.. py:function:: sdl3.sound.get_decoders()
+
+   Return ``(description, extensions)`` for every decoder in this build.
+
 ``sdl3.shadercross`` (optional module, see :ref:`install-shadercross`) provides
 ``get_hlsl_shader_formats()``, ``get_spirv_shader_formats()``,
 ``compile_spirv_from_hlsl()``, ``compile_dxbc_from_spirv()``,
 ``compile_dxil_from_spirv()``, ``transpile_msl_from_spirv()``, and
 ``reflect_graphics_spirv()``.
+
+``sdl3.gfx`` (optional module, see :ref:`install-gfx`). ``color`` is anything
+accepted by ``renderer.draw_color``; points are ``(x, y)`` and rectangles
+``(x, y, w, h)``, or the types of :mod:`sdl3.rect`. Options after ``*`` are
+keyword-only.
+
+.. currentmodule:: sdl3.gfx
+
+.. py:function:: aa_line(renderer, start, end, color)
+
+   Draw an antialiased line.
+
+.. py:function:: thick_line(renderer, start, end, width, color)
+
+   Draw a line with a width of 1 to 1000.
+
+.. py:function:: circle(renderer, x, y, radius, color, *, aa=False)
+
+   Draw the outline of a circle, antialiased if ``aa`` is true.
+
+.. py:function:: filled_circle(renderer, x, y, radius, color)
+
+   Draw a filled circle.
+
+.. py:function:: ellipse(renderer, x, y, rx, ry, color, *, aa=False)
+
+   Draw the outline of an ellipse, antialiased if ``aa`` is true.
+
+.. py:function:: filled_ellipse(renderer, x, y, rx, ry, color)
+
+   Draw a filled ellipse.
+
+.. py:function:: arc(renderer, x, y, radius, start, end, color)
+
+   Draw part of a circle from ``start`` to ``end``, in whole degrees clockwise
+   from the positive x axis. If ``end`` is before ``start``, the arc goes through
+   0. A span of 360 or more draws the whole circle.
+
+.. py:function:: pie(renderer, x, y, radius, start, end, color, *, filled=False)
+
+   Draw an arc closed through its center. Angles work as in :func:`arc`.
+
+.. py:function:: rounded_rect(renderer, rect, radius, color, *, filled=False)
+
+   Draw a rectangle with rounded corners. ``radius`` is limited to half of the
+   shorter side.
+
+.. py:function:: polygon(renderer, points, color, *, filled=False, aa=False)
+
+   Draw a closed polygon through 3 to 65535 points. Where a filled polygon
+   crosses itself, the even-odd rule applies. ``filled`` and ``aa`` cannot be
+   combined.
+
+.. py:function:: bezier(renderer, points, steps, color)
+
+   Draw a Bezier curve with 3 to 20 control points, as ``steps`` (2 to 1000) line
+   segments per control point.
+
+.. py:function:: rotozoom(surface, angle, zoom=1.0, smooth=True)
+
+   Return a copy of a :class:`~sdl3.Surface`, rotated counterclockwise by
+   ``angle`` degrees and scaled by ``zoom`` (at least 0.001). It is large enough
+   for the whole image, and the corners are transparent. ``smooth`` interpolates
+   between pixels, but leaves out the last row and column of a side with an even
+   length.
+
+   Like the two functions below, it returns an RGBA32 surface and raises
+   ``ValueError`` if the input or the result would exceed 16384 pixels on a side,
+   or the result 67108864 pixels in total.
+
+.. py:function:: zoom(surface, zoom_x, zoom_y, smooth=True)
+
+   Return a scaled copy. A negative factor also flips that axis.
+
+.. py:function:: shrink(surface, factor_x, factor_y)
+
+   Return a copy reduced by whole factors, averaging each box of pixels.

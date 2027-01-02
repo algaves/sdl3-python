@@ -14,7 +14,7 @@ Python 3.8–3.15 bindings for **SDL 3.4**, built as a lightweight native packag
 - **Core SDL3:** windows, events, 2D rendering, surfaces, textures, audio, keyboard (`K_*`), joystick/gamepad, `IOStream`, and `sdl3.app` (`SDL_App*` callbacks).
 - **Extended SDL3 3.4 modules:** `mouse`, `touch` (with `SDL_pen`), `sensor`, `haptic`, `timer`, `system` (clipboard, hints, log, power, locale, cpuinfo, misc), `ui`, `properties`, `filesystem`, `storage`, `process`, `rect`, `blendmode`, `camera`, `vulkan`, `metal`, `gl`, `guid`, `hidapi`, `loadso`, and `thread`.
 - **Async I/O:** `sdl3.asyncio` backed by `SDL_AsyncIO` (`pump()` and automatic modes).
-- **Satellite modules:** `sdl3.image`, `sdl3.ttf`, `sdl3.mixer`, `sdl3.net`, `sdl3.gpu`, and opt-in `sdl3.shadercross`.
+- **Satellite modules:** `sdl3.image`, `sdl3.ttf`, `sdl3.mixer`, `sdl3.net`, `sdl3.gpu`, and opt-in `sdl3.shadercross`, `sdl3.sound` and `sdl3.gfx`.
 - **Modern Python & platforms:** type stubs (`mypy --strict`), `os.PathLike` support, optional context managers, CPython 3.13t–3.15t free-threading, plus experimental **Pyodide / WebAssembly** (Python 3.10+) and **Android** (Termux / Pydroid 3, NDK API 24+).
 
 ## Installation

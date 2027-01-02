@@ -15,9 +15,9 @@ Highlights
 * **Wide version support** — one code base from CPython 3.8 (including
   Windows 7) through free-threaded 3.14t/3.15t, with the GIL left disabled.
 * **Satellite modules** — optional bindings for SDL3_image, SDL3_ttf,
-  SDL3_mixer, SDL3_net, SDL3_gpu, and opt-in SDL_shadercross (``sdl3.image``,
-  ``sdl3.ttf``, ``sdl3.mixer``, ``sdl3.net``, ``sdl3.gpu``,
-  ``sdl3.shadercross``).
+  SDL3_mixer, SDL3_net, SDL3_gpu, and opt-in SDL_shadercross, SDL_sound and
+  SDL3_gfx (``sdl3.image``, ``sdl3.ttf``, ``sdl3.mixer``, ``sdl3.net``,
+  ``sdl3.gpu``, ``sdl3.shadercross``, ``sdl3.sound``, ``sdl3.gfx``).
 * **Batteries included** — runnable examples for every module plus a complete
   playable Pong example using only the core API.
 

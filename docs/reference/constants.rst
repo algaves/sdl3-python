@@ -89,16 +89,24 @@ Bit flags passed to :class:`Window` and returned by :attr:`Window.flags`.
 
    Window is usable with a Vulkan surface.
 
-Rendering (``TEXTUREACCESS_*``, ``LOGICAL_PRESENTATION_*``, ``PIXELFORMAT_*``)
-------------------------------------------------------------------------------
+Rendering (``TEXTUREACCESS_*``, ``SCALEMODE_*``, ``FLIP_*``, ``LOGICAL_PRESENTATION_*``, ``PIXELFORMAT_*``)
+------------------------------------------------------------------------------------------------------------
 
-Used by :meth:`Renderer.create_texture`, :attr:`Renderer.logical_presentation`
-and :attr:`Renderer.vsync`. :attr:`Renderer.blend_mode` takes the values of
-``sdl3.blendmode.BlendMode``.
+Used by :meth:`Renderer.create_texture`, :attr:`Texture.scale_mode`,
+:meth:`Renderer.draw_texture_rotated`, :attr:`Renderer.logical_presentation`
+and :attr:`Renderer.vsync`. :attr:`Renderer.blend_mode` and
+:attr:`Texture.blend_mode` take the values of ``sdl3.blendmode.BlendMode``.
 
 .. data:: TEXTUREACCESS_STATIC
 .. data:: TEXTUREACCESS_STREAMING
 .. data:: TEXTUREACCESS_TARGET
+.. data:: SCALEMODE_NEAREST
+.. data:: SCALEMODE_LINEAR
+.. data:: SCALEMODE_PIXELART
+.. data:: FLIP_NONE
+.. data:: FLIP_HORIZONTAL
+.. data:: FLIP_VERTICAL
+.. data:: FLIP_HORIZONTAL_AND_VERTICAL
 .. data:: LOGICAL_PRESENTATION_DISABLED
 .. data:: LOGICAL_PRESENTATION_STRETCH
 .. data:: LOGICAL_PRESENTATION_LETTERBOX
@@ -112,6 +120,29 @@ and :attr:`Renderer.vsync`. :attr:`Renderer.blend_mode` takes the values of
 .. data:: PIXELFORMAT_BGRA8888
 .. data:: PIXELFORMAT_RGBA32
 .. data:: PIXELFORMAT_RGB24
+.. data:: PIXELFORMAT_UNKNOWN
+.. data:: PIXELFORMAT_INDEX1LSB
+.. data:: PIXELFORMAT_INDEX1MSB
+.. data:: PIXELFORMAT_INDEX2LSB
+.. data:: PIXELFORMAT_INDEX2MSB
+.. data:: PIXELFORMAT_INDEX4LSB
+.. data:: PIXELFORMAT_INDEX4MSB
+.. data:: PIXELFORMAT_INDEX8
+.. data:: PIXELFORMAT_RGB332
+.. data:: PIXELFORMAT_XRGB4444
+.. data:: PIXELFORMAT_ARGB4444
+.. data:: PIXELFORMAT_ARGB1555
+.. data:: PIXELFORMAT_RGB565
+.. data:: PIXELFORMAT_BGR565
+.. data:: PIXELFORMAT_BGR24
+.. data:: PIXELFORMAT_XRGB8888
+.. data:: PIXELFORMAT_XBGR8888
+.. data:: PIXELFORMAT_RGBX8888
+.. data:: PIXELFORMAT_ARGB2101010
+.. data:: PIXELFORMAT_RGBA128_FLOAT
+.. data:: PIXELFORMAT_ARGB32
+.. data:: PIXELFORMAT_BGRA32
+.. data:: PIXELFORMAT_ABGR32
 
 Event types (``EVENT_*``)
 -------------------------
@@ -610,7 +641,9 @@ Satellite-module constants
 
 ``sdl3.ttf``
    ``TTF_STYLE_NORMAL``, ``TTF_STYLE_BOLD``, ``TTF_STYLE_ITALIC``,
-   ``TTF_STYLE_UNDERLINE``, ``TTF_STYLE_STRIKETHROUGH``.
+   ``TTF_STYLE_UNDERLINE``, ``TTF_STYLE_STRIKETHROUGH``,
+   ``TTF_HINTING_NORMAL``, ``TTF_HINTING_LIGHT``, ``TTF_HINTING_MONO``,
+   ``TTF_HINTING_NONE``, ``TTF_HINTING_LIGHT_SUBPIXEL``.
 
 ``sdl3.gpu``
    ``GPU_SHADERFORMAT_SPIRV``, ``GPU_SHADERFORMAT_DXBC``,
