@@ -30,6 +30,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `quit()` now destroys GPU devices, and `quit_subsystem(INIT_VIDEO)` does not stop video while a GPU device is open.
 
 ### Fixed
+- `AsyncIO.write_async` released its data while SDL was still writing it; the queue now holds the buffer until the result is collected or the queue is closed, so resizing a `bytearray` before then raises `BufferError`.
+- Editable installs (`pip install -e .`, `uv sync`) left the extension in the repository root instead of `src/sdl3`, and downloaded sources into a root `_deps/`.
 - Pyodide: pressing a key in the browser raised a linking error (`emscripten_compute_dom_pk_code`).
 - Pyodide: `app.run` crashed the runtime; it and message boxes now raise `NotImplementedError`.
 - Pyodide: `sdl3.asyncio.load_file` and `open` failed for lack of threads.

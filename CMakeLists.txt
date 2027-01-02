@@ -4,6 +4,17 @@ project(sdl3-python C)
 # For clang-tidy / IDE tooling: emits compile_commands.json in the build dir.
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+# scikit-build-core's inplace editable mode (pyproject.toml) configures in the
+# source tree. Keep the downloads under build/; the extension is placed in
+# src/sdl3 near the end of this file.
+set(_pysdl3_inplace OFF)
+if(SKBUILD_STATE STREQUAL "editable" AND CMAKE_CURRENT_BINARY_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+  set(_pysdl3_inplace ON)
+  # A cache entry, or FetchContent's own default (root _deps/) wins when the
+  # source tree already has a CMakeCache.txt. A user's -D still takes priority.
+  set(FETCHCONTENT_BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/build/_deps" CACHE PATH "Downloaded sources")
+endif()
+
 find_package(Python COMPONENTS Interpreter Development.Module QUIET)
 
 if(NOT PYTHON_EXECUTABLE)
@@ -424,6 +435,9 @@ install(TARGETS pysdl3 ${PYSDL3_SHARED_INSTALL_TARGETS} LIBRARY DESTINATION sdl3
 # multi-config generators append a configuration subdirectory to
 # CMAKE_*_OUTPUT_DIRECTORY unless the per-config property is set, so pin every
 # output path to the requested directory explicitly.
+if(_pysdl3_inplace AND NOT CMAKE_LIBRARY_OUTPUT_DIRECTORY)
+  set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/src/sdl3")
+endif()
 if(CMAKE_LIBRARY_OUTPUT_DIRECTORY)
   set(_pysdl3_out "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}")
   set_target_properties(pysdl3 PROPERTIES

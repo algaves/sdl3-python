@@ -21,6 +21,17 @@ CMakeCache.txt
 CMakeFiles/
 compile_commands.json
 CMakeUserPresets.json
+# In-source configure done by editable installs (pip install -e, uv sync)
+/.cmake/
+/_deps/
+/build.ninja
+/.ninja_deps
+/.ninja_log
+/Makefile
+/cmake_install.cmake
+/CMakeInit.txt
+/.skbuild-info.json
+/python-headers/
 
 # Sphinx docs
 docs/_build/
