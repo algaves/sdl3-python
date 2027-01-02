@@ -3,9 +3,17 @@
 
 #include <stdint.h>
 
+/* The buffer of a queued write, which SDL reads until the task completes. */
+typedef struct PendingWrite {
+    struct PendingWrite *next;
+    Py_buffer view;
+    unsigned long long token;
+} PendingWrite;
+
 typedef struct {
     PyObject_HEAD
     SDL_AsyncIOQueue *queue;
+    PendingWrite *writes; /* guarded by the module lock */
 } AsyncIOQueueObject;
 
 typedef struct {
@@ -161,12 +169,62 @@ asyncio_queue_ptr_locked(ModuleState *st, PyObject *obj, const char **errmsg)
 
 /* ---------- AsyncIOQueue ---------- */
 
+/*
+ * Release buffers already unlinked from their queue. The module lock must not be
+ * held: releasing a Surface view takes it.
+ */
+static void
+asyncio_release_writes(PendingWrite *node)
+{
+    while (node) {
+        PendingWrite *next = node->next;
+        PyBuffer_Release(&node->view);
+        PyMem_Free(node);
+        node = next;
+    }
+}
+
+/* Destroying the queue blocks until its tasks finish, so release only after. */
+static void
+asyncio_destroy_queue(SDL_AsyncIOQueue *queue, PendingWrite *writes)
+{
+    if (queue) {
+        Py_BEGIN_ALLOW_THREADS SDL_DestroyAsyncIOQueue(queue);
+        Py_END_ALLOW_THREADS
+    }
+    asyncio_release_writes(writes);
+}
+
+static void
+asyncio_finish_write(ModuleState *st, AsyncIOQueueObject *self, const SDL_AsyncIOOutcome *outcome)
+{
+    if (outcome->type != SDL_ASYNCIO_TASK_WRITE) {
+        return;
+    }
+    PendingWrite *found = NULL;
+    PYSDL3_LOCK(st);
+    for (PendingWrite **link = &self->writes; *link; link = &(*link)->next) {
+        PendingWrite *node = *link;
+        if (node->view.buf == outcome->buffer &&
+            (Uint64)node->view.len == outcome->bytes_requested &&
+            node->token == (unsigned long long)(uintptr_t)outcome->userdata) {
+            *link = node->next;
+            node->next = NULL;
+            found = node;
+            break;
+        }
+    }
+    PYSDL3_UNLOCK(st);
+    asyncio_release_writes(found);
+}
+
 static PyObject *
 AsyncIOQueue_new(PyTypeObject *type, PyObject *Py_UNUSED(args), PyObject *Py_UNUSED(kwds))
 {
     AsyncIOQueueObject *self = (AsyncIOQueueObject *)type->tp_alloc(type, 0);
     if (self) {
         self->queue = NULL;
+        self->writes = NULL;
     }
     return (PyObject *)self;
 }
@@ -202,16 +260,14 @@ AsyncIOQueue_init(PyObject *self_obj, PyObject *args, PyObject *kwds)
         return -1;
     }
 
-    SDL_AsyncIOQueue *old = NULL;
     PYSDL3_LOCK(st);
-    old = self->queue;
+    SDL_AsyncIOQueue *old = self->queue;
+    PendingWrite *writes = self->writes;
     self->queue = queue;
+    self->writes = NULL;
     PYSDL3_UNLOCK(st);
 
-    if (old) {
-        Py_BEGIN_ALLOW_THREADS SDL_DestroyAsyncIOQueue(old);
-        Py_END_ALLOW_THREADS
-    }
+    asyncio_destroy_queue(old, writes);
     return 0;
 }
 
@@ -220,21 +276,23 @@ AsyncIOQueue_dealloc(PyObject *self_obj)
 {
     AsyncIOQueueObject *self = (AsyncIOQueueObject *)self_obj;
     SDL_AsyncIOQueue *queue = NULL;
+    PendingWrite *writes = NULL;
     ModuleState *st = pysdl3_state(self_obj);
     if (st) {
         PYSDL3_LOCK(st);
         queue = self->queue;
+        writes = self->writes;
         self->queue = NULL;
+        self->writes = NULL;
         PYSDL3_UNLOCK(st);
     } else {
         PyErr_Clear();
         queue = self->queue;
+        writes = self->writes;
         self->queue = NULL;
+        self->writes = NULL;
     }
-    if (queue) {
-        Py_BEGIN_ALLOW_THREADS SDL_DestroyAsyncIOQueue(queue);
-        Py_END_ALLOW_THREADS
-    }
+    asyncio_destroy_queue(queue, writes);
     Py_TYPE(self_obj)->tp_free(self_obj);
 }
 
@@ -273,6 +331,7 @@ AsyncIOQueue_poll_result(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
     if (outcome.result == SDL_ASYNCIO_FAILURE) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
     }
+    asyncio_finish_write(st, self, &outcome);
     return asyncio_outcome_to_dict(&outcome, errbuf);
 }
 
@@ -323,6 +382,7 @@ AsyncIOQueue_wait_result(PyObject *self_obj, PyObject *args, PyObject *kwds)
     {
         Py_RETURN_NONE;
     }
+    asyncio_finish_write(st, self, &outcome);
     return asyncio_outcome_to_dict(&outcome, errbuf);
 }
 
@@ -338,16 +398,14 @@ AsyncIOQueue_close(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
     }
 
     AsyncIOQueueObject *self = (AsyncIOQueueObject *)self_obj;
-    SDL_AsyncIOQueue *queue = NULL;
     PYSDL3_LOCK(st);
-    queue = self->queue;
+    SDL_AsyncIOQueue *queue = self->queue;
+    PendingWrite *writes = self->writes;
     self->queue = NULL;
+    self->writes = NULL;
     PYSDL3_UNLOCK(st);
 
-    if (queue) {
-        Py_BEGIN_ALLOW_THREADS SDL_DestroyAsyncIOQueue(queue);
-        Py_END_ALLOW_THREADS
-    }
+    asyncio_destroy_queue(queue, writes);
     Py_RETURN_NONE;
 }
 
@@ -643,9 +701,11 @@ AsyncIO_read_async(PyObject *self_obj, PyObject *args, PyObject *kwds)
     Py_RETURN_NONE;
 }
 
-PyDoc_STRVAR(AsyncIO_write_async_doc, "write_async(queue, data, offset, token) -> None\n\n"
-                                      "Queue an asynchronous write of data starting at offset.\n"
-                                      "The caller must keep data alive until the task completes.");
+PyDoc_STRVAR(AsyncIO_write_async_doc,
+             "write_async(queue, data, offset, token) -> None\n\n"
+             "Queue an asynchronous write of data starting at offset.\n"
+             "The queue holds data's buffer until the result is collected\n"
+             "or the queue is closed. Do not change data before then.");
 
 static PyObject *
 AsyncIO_write_async(PyObject *self_obj, PyObject *args, PyObject *kwds)
@@ -666,11 +726,15 @@ AsyncIO_write_async(PyObject *self_obj, PyObject *args, PyObject *kwds)
         return NULL;
     }
 
-    Py_buffer view;
-    memset(&view, 0, sizeof(view));
-    if (PyObject_GetBuffer(data_obj, &view, PyBUF_SIMPLE) < 0) {
+    PendingWrite *node = (PendingWrite *)PyMem_Calloc(1, sizeof(*node));
+    if (!node) {
+        return PyErr_NoMemory();
+    }
+    if (PyObject_GetBuffer(data_obj, &node->view, PyBUF_SIMPLE) < 0) {
+        PyMem_Free(node);
         return NULL;
     }
+    node->token = token;
 
     AsyncIOObject *self = (AsyncIOObject *)self_obj;
     const char *errmsg = NULL;
@@ -685,16 +749,25 @@ AsyncIO_write_async(PyObject *self_obj, PyObject *args, PyObject *kwds)
         if (!self->io) {
             errmsg = "AsyncIO is closed";
         } else {
-            ok = SDL_WriteAsyncIO(self->io, view.buf, (Uint64)offset, (Uint64)view.len, queue,
+            /* Link first: another thread may collect the result at once. */
+            AsyncIOQueueObject *owner = (AsyncIOQueueObject *)queue_obj;
+            node->next = owner->writes;
+            owner->writes = node;
+            ok = SDL_WriteAsyncIO(self->io, node->view.buf, (Uint64)offset, (Uint64)node->view.len,
+                                  queue,
                                   (void *)(uintptr_t)token /* NOLINT(performance-no-int-to-ptr) */);
-            if (!ok) {
+            if (ok) {
+                node = NULL; /* the queue owns it now */
+            } else {
                 pysdl3_capture_error(errbuf, sizeof errbuf);
+                owner->writes = node->next;
+                node->next = NULL;
             }
         }
     }
     PYSDL3_UNLOCK(st);
 
-    PyBuffer_Release(&view);
+    asyncio_release_writes(node);
 
     if (errmsg) {
         PyErr_SetString(PyExc_ValueError, errmsg);
