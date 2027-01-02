@@ -212,6 +212,9 @@ def test_all_is_sorted_public_names() -> None:
     assert {"Window", "Renderer", "Surface", "Texture", "Event"} <= set(sdl3.__all__)
 
 
+@pytest.mark.skipif(
+    sys.platform == "emscripten", reason="the Emscripten build has no SDL3_ttf or SDL3_net"
+)
 def test_satellites_exposed_via_submodules() -> None:
     for name, backing in (
         ("image", ("image_load", "image_load_texture", "image_save_png")),

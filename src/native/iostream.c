@@ -174,7 +174,8 @@ IOStream_from_file(PyTypeObject *cls, PyObject *args, PyObject *kwds)
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     errbuf[0] = '\0';
 
-    Py_BEGIN_ALLOW_THREADS io = SDL_IOFromFile(path, mode);
+    Py_BEGIN_ALLOW_THREADS SDL_ClearError();
+    io = SDL_IOFromFile(path, mode);
     if (!io) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
     }
@@ -237,6 +238,7 @@ IOStream_from_bytes(PyTypeObject *cls, PyObject *arg)
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     errbuf[0] = '\0';
 
+    SDL_ClearError();
     if (writable) {
         io = SDL_IOFromMem(view.buf, (size_t)view.len);
     } else {
@@ -289,6 +291,7 @@ IOStream_read(PyObject *self_obj, PyObject *args, PyObject *kwds)
     bool readable = false;
 
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     io = iostream_get_open_locked(self);
     readable = self->readable;
     PYSDL3_UNLOCK(st);
@@ -465,6 +468,7 @@ IOStream_readinto(PyObject *self_obj, PyObject *arg)
     bool readable = false;
 
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     io = iostream_get_open_locked(self);
     readable = self->readable;
     PYSDL3_UNLOCK(st);
@@ -523,6 +527,7 @@ IOStream_write(PyObject *self_obj, PyObject *arg)
     bool writable = false;
 
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     io = iostream_get_open_locked(self);
     writable = self->writable;
     PYSDL3_UNLOCK(st);
@@ -598,6 +603,7 @@ IOStream_seek(PyObject *self_obj, PyObject *args, PyObject *kwds)
     SDL_IOStream *io = NULL;
 
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     io = iostream_get_open_locked(self);
     PYSDL3_UNLOCK(st);
 
@@ -638,6 +644,7 @@ IOStream_tell(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
     SDL_IOStream *io = NULL;
 
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     io = iostream_get_open_locked(self);
     PYSDL3_UNLOCK(st);
 
@@ -678,6 +685,7 @@ IOStream_flush(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
     SDL_IOStream *io = NULL;
 
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     io = iostream_get_open_locked(self);
     PYSDL3_UNLOCK(st);
 
@@ -728,6 +736,7 @@ IOStream_close(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
     bool ok = true;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     errbuf[0] = '\0';
+    SDL_ClearError();
     iostream_release_detached(io, backing, &view, has_buf, errbuf, sizeof errbuf, &ok);
     return pysdl3_check_result(st, ok, errbuf);
 }

@@ -93,11 +93,17 @@ mix_track_ptr(ModuleState *st, PyObject *obj, const char **errmsg)
 
 /* ---- Mixer ----------------------------------------------------------- */
 
+/* The mixer holds its own audio reference, so destroying it may shut down the
+   event subsystem. Release the two references (possibly NULL) after unlocking. */
 static void
-mixer_close_locked(MixerObject *self, ModuleState *st)
+mixer_close_locked(MixerObject *self, ModuleState *st, PyObject *released[2])
 {
+    released[0] = NULL;
+    released[1] = NULL;
     if (self->mixer && self->gen == st->generation) {
+        pysdl3_events_before_quit(st);
         MIX_DestroyMixer(self->mixer);
+        pysdl3_events_after_quit(st, released);
     }
     self->mixer = NULL;
     self->gen = 0;
@@ -138,11 +144,13 @@ Mixer_init(PyObject *self_obj, PyObject *args, PyObject *kwds)
         desired.format = (SDL_AudioFormat)(format != 0 ? format : SDL_AUDIO_S16);
         desired.channels = channels != 0 ? channels : 2;
     }
+    PyObject *released[2] = {NULL, NULL};
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     if (ensure_mix_init_locked(st, errbuf, sizeof errbuf) < 0) {
         result = -1;
     } else {
-        mixer_close_locked(self, st);
+        mixer_close_locked(self, st, released);
         SDL_ClearError();
         self->mixer =
             MIX_CreateMixerDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, custom_spec ? &desired : NULL);
@@ -154,8 +162,10 @@ Mixer_init(PyObject *self_obj, PyObject *args, PyObject *kwds)
         }
     }
     PYSDL3_UNLOCK(st);
+    Py_XDECREF(released[0]);
+    Py_XDECREF(released[1]);
     if (result < 0) {
-        PyErr_SetString(st->SdlError, errbuf);
+        pysdl3_raise(st, errbuf);
     }
     return result;
 }
@@ -165,9 +175,12 @@ Mixer_dealloc(PyObject *self_obj)
 {
     ModuleState *st = pysdl3_state(self_obj);
     if (st) {
+        PyObject *released[2];
         PYSDL3_LOCK(st);
-        mixer_close_locked((MixerObject *)self_obj, st);
+        mixer_close_locked((MixerObject *)self_obj, st, released);
         PYSDL3_UNLOCK(st);
+        Py_XDECREF(released[0]);
+        Py_XDECREF(released[1]);
     }
     Py_TYPE(self_obj)->tp_free(self_obj);
 }
@@ -337,6 +350,7 @@ Mixer_play(PyObject *self_obj, PyObject *args, PyObject *kwds)
     const char *errmsg = NULL;
     const char *audiomsg = NULL;
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     MIX_Mixer *mixer = mixer_ptr(st, self_obj, &errmsg);
     if (mixer) {
         MIX_Audio *audio = mix_audio_ptr(st, audio_obj, &audiomsg);
@@ -401,9 +415,12 @@ Mixer_close(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
     if (!st) {
         return NULL;
     }
+    PyObject *released[2];
     PYSDL3_LOCK(st);
-    mixer_close_locked((MixerObject *)self_obj, st);
+    mixer_close_locked((MixerObject *)self_obj, st, released);
     PYSDL3_UNLOCK(st);
+    Py_XDECREF(released[0]);
+    Py_XDECREF(released[1]);
     Py_RETURN_NONE;
 }
 
@@ -943,7 +960,7 @@ Track_set_gain(PyObject *self_obj, PyObject *value, void *Py_UNUSED(closure))
         return -1;
     }
     if (!ok) {
-        PyErr_SetString(st->SdlError, errbuf);
+        pysdl3_raise(st, errbuf);
         return -1;
     }
     return 0;

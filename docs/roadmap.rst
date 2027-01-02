@@ -1,7 +1,7 @@
 Roadmap
 =======
 
-Current version: **2026a2** (branch ``release/v2026a2``).
+Current version: **2027a0** (branch ``release/v2027a0``).
 
 This page tracks SDL3 module coverage, C hardening, stubs/documentation
 hygiene, and packaging improvements.
@@ -15,7 +15,7 @@ Core & Satellites
 * Core ``sdl3`` bindings: ``init``, ``video`` (``Window``), ``events``
   (``Event``), ``render`` (``Renderer``), ``surface``/``pixels`` (``Surface``,
   ``Texture``), ``audio`` (``AudioDevice``), ``joystick``/``gamepad``,
-  ``keyboard`` (``get_keyboard_state``, 257 ``SDLK_*`` constants).
+  ``keyboard`` (``get_keyboard_state``, 257 ``K_*`` constants).
 * ``sdl3.gpu`` (``Device``, ``Shader``, driver and shader format helpers).
 * Default satellites: ``sdl3.image`` (PNG/JPEG/SVG/GIF), ``sdl3.ttf``
   (``Font``), ``sdl3.mixer`` (``Mixer``, ``Audio``, ``Track``), ``sdl3.net``
@@ -58,28 +58,33 @@ Stubs, Docs & Packaging (``2026a2``)
   * **#6**: Migrated build backend from ``setuptools``/``setup.py`` to
     ``scikit-build-core``.
 
+Completed (``2026a3`` – ``2027a0``)
+-----------------------------------
+
+* ``v2026a3``: initial Pythonic bindings for SDL3 3.4 subsystems (**#10–#31**),
+  Pyodide / WebAssembly support (**#3**), ``PYSDL3_SHARED_SDL`` (**#9**), and
+  Android platform/NDK foundation (**#32**, **#35**).
+* ``v2027a0`` (this branch):
+
+  * **#38–#42, #44, #46**: expanded ``keyboard``, ``video``, ``events``,
+    ``gpu``, ``render``, ``audio`` (``AudioStream`` & capture), and
+    ``joystick``/``gamepad`` bindings.
+  * **#43, #45**: opt-in ``PYSDL3_IMAGE_*`` / ``PYSDL3_MIXER_*`` /
+    ``PYSDL3_TTF_*`` codec CMake options and ``sdl3.shadercross`` build docs.
+  * **#48**: Pythonic ``SDL_error.h`` API (``SdlMemoryError``, ``set_error``,
+    ``clear_error``, ``check_error``, ``error_scope``, ``SdlError.from_sdl``).
+
 Planned
 -------
 
-1. Expand existing core modules
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+* **Android on-device verification** (**#33**, **#34**): verify Termux source
+  builds and Pydroid 3 runtime behavior on physical devices.
+* **NumPy interoperability proposal** (**#47**): optional zero-copy buffer
+  protocol and ``__array_interface__`` support for ``Surface`` and audio/GPU
+  buffers.
 
-* **video** (``SDL_video.h``): displays, video modes, cursors, window
-  grab/clipboard, OpenGL/Vulkan/Metal helpers.
-* **events** (``SDL_events.h``): window events, mouse wheel, text input, file
-  drop, touch/pen, and ``push``/``peek``/``filter``/``flush``.
-* **render** (``SDL_render.h``): blend modes, clip rect, viewport, render
-  targets, logical presentation, geometry, and lines/points.
-* **audio** (``SDL_audio.h``): device listing, audio capture, and explicit
-  streams.
-* **joystick / gamepad**: rumble, LED, hats/balls, GUID, and mappings.
-* **keyboard**: scancodes (``SDL_SCANCODE_*``), modifiers (``KMOD_*``), and
-  text input.
-* **gpu** (``SDL_gpu.h``): command buffers, render/compute/copy passes,
-  pipelines, buffers, textures, and samplers.
-
-2. New SDL3 3.4 subsystems
-^^^^^^^^^^^^^^^^^^^^^^^^^^
+New SDL3 3.4 subsystems
+^^^^^^^^^^^^^^^^^^^^^^^
 
 All planned SDL3 3.4 subsystems have initial Pythonic bindings in ``v2026a3``:
 
@@ -96,17 +101,8 @@ All planned SDL3 3.4 subsystems have initial Pythonic bindings in ``v2026a3``:
 * **Low-level**: ``sdl3.guid``, ``sdl3.hidapi``, ``sdl3.loadso``,
   ``sdl3.thread`` (``Mutex``, ``AtomicInt``, thread priority).
 
-3. Satellite codecs & extensions
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-* Evaluate opt-in CMake flags for ``SDL3_image`` codecs (WEBP, AVIF, TIFF,
-  JXL), ``SDL3_mixer`` codecs (OGG/Vorbis, Opus, FLAC, MP3), and ``SDL3_ttf``
-  (HarfBuzz, PlutoSVG).
-* Document ``PYSDL3_WITH_SHADERCROSS`` build instructions and mark
-  ``sdl3.shadercross`` as optional in ``src/sdl3/__init__.pyi`` if appropriate.
-
-4. CI/CD & packaging
-^^^^^^^^^^^^^^^^^^^^
+CI/CD & packaging
+^^^^^^^^^^^^^^^^^
 
 * Upgrade GitHub Actions affected by Node.js 20 deprecation warnings
   (``upload-artifact``, ``download-artifact``, ``action-gh-release``) when

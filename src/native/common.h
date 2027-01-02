@@ -55,6 +55,9 @@
 #define PYSDL3_PY_AT_LEAST(major, minor) (PYSDL3_PY_VERSION >= (major) * 100 + (minor))
 #define PYSDL3_PY_BEFORE(major, minor)   (!PYSDL3_PY_AT_LEAST(major, minor))
 
+/* Heap types of sdl3.gpu besides Device (GpuKind in gpu.c). */
+#define PYSDL3_GPU_TYPE_COUNT 12
+
 /* Per-module state (PEP 489 multi-phase init). Everything formerly global
    lives here, so a free-threaded interpreter can run without the GIL once
    Py_mod_gil declares support. */
@@ -62,15 +65,21 @@ typedef struct {
     PyThread_type_lock lock;  /* serializes SDL access and handle state */
     unsigned long generation; /* bumped by quit(); objects older than this are dead */
     PyObject *SdlError;
+    PyObject *SdlMemoryError;
+    PyObject *t_error_scope;
     PyObject *t_window;
+    PyObject *t_display_mode;
     PyObject *t_renderer;
     PyObject *t_event;
     PyObject *t_event_iterator; /* internal; kept so event_from_sdl/iterators can build objects */
+    struct EventHooks *events;  /* event filter, watchers and pushed strings (events.c) */
     PyObject *t_audio_device;
+    PyObject *t_audio_stream;
     PyObject *t_joystick;
     PyObject *t_gamepad;
     PyObject *t_device_sequence;
     PyObject *t_surface;
+    PyObject *t_surface_bytes;
     PyObject *t_texture;
     PyObject *t_font;
     PyObject *t_mixer;
@@ -81,7 +90,8 @@ typedef struct {
     PyObject *t_net_stream;
     PyObject *t_net_datagram;
     PyObject *t_gpu_device;
-    PyObject *t_gpu_shader;
+    PyObject *t_gpu_types[PYSDL3_GPU_TYPE_COUNT]; /* indexed by GpuKind in gpu.c */
+    struct GpuDeviceObject *gpu_devices;          /* open devices, linked through gpu.c */
     PyObject *t_iostream;
     PyObject *t_asyncio_queue;
     PyObject *t_asyncio;
@@ -131,7 +141,14 @@ PyObject *pysdl3_type_from_module(PyObject *module, PyType_Spec *spec);
 /* Must be called while the lock is held: copies SDL_GetError() into buf. */
 void pysdl3_capture_error(char *buf, size_t size);
 
-/* Raise sdl3.SdlError from a message captured during the locked section. */
+/* The message SDL_OutOfMemory() leaves behind (SDL exposes no error code). */
+#define PYSDL3_OOM_MESSAGE "Out of memory"
+
+/* Decode an SDL message; never fails on invalid or truncated UTF-8. */
+PyObject *pysdl3_error_string(const char *msg);
+
+/* Raise sdl3.SdlError (SdlMemoryError on OOM) from a message captured during
+   the locked section. */
 PyObject *pysdl3_raise(ModuleState *st, const char *msg);
 
 /* After unlocking: return None if ok, else raise the captured error. */
@@ -148,6 +165,11 @@ typedef struct {
     PyObject_HEAD
     SDL_Surface *surface;
     unsigned long gen;
+    Py_ssize_t exports; /* live buffer views; the surface outlives close() */
+    bool closed;
+    bool locked; /* SDL_LockSurface() held for the views */
+    Py_ssize_t shape[3];
+    Py_ssize_t strides[3];
 } SurfaceObject;
 
 typedef struct {
@@ -178,10 +200,36 @@ TextureObject *pysdl3_texture_alloc(ModuleState *st);
 #define PYSDL3_ERR_VALUE 1
 SDL_Window *pysdl3_window_ptr(ModuleState *st, PyObject *obj, const char **errmsg, int *errkind);
 
+/* Full SDL teardown (init.c), shared by quit() and app_run: invalidates every
+   handle and shuts down SDL and the satellite libraries. Call without the lock. */
+void pysdl3_quit_all(ModuleState *st);
+
+/* gpu.c teardown hooks; call with st->lock held, before SDL destroys the window
+   or the video subsystem that GPU devices still use. pysdl3_gpu_quit() may shut
+   down the event subsystem; see pysdl3_events_before_quit(). */
+void pysdl3_gpu_window_closing(ModuleState *st, SDL_Window *window);
+void pysdl3_gpu_quit(ModuleState *st);
+
 PyObject *pysdl3_event_from_sdl(ModuleState *st, const SDL_Event *ev);
+
+/* Event filter/watcher lifetime (events.c). before_quit/after_quit surround any
+   SDL call that may shut down the event subsystem, with the lock held; release
+   the two references (possibly NULL) after unlocking. The app_* functions are
+   called by app_run without the lock. */
+int pysdl3_events_init(ModuleState *st);
+void pysdl3_events_clear(ModuleState *st);
+void pysdl3_events_free(ModuleState *st);
+void pysdl3_events_before_quit(ModuleState *st);
+void pysdl3_events_after_quit(ModuleState *st, PyObject *released[2]);
+void pysdl3_events_app_begin(ModuleState *st);
+void pysdl3_events_app_end(ModuleState *st);
+void pysdl3_events_app_iterate(ModuleState *st);
+/* Calls callback(Event) unless the event filter rejects the event (None). */
+PyObject *pysdl3_events_app_call(ModuleState *st, PyObject *callback, const SDL_Event *ev);
 
 /* Per-subsystem registration functions; each stores heap types in the state. */
 int sdl_init_module(PyObject *m);
+int sdl_error_module(PyObject *m);
 int sdl_events_module(PyObject *m);
 int sdl_video_module(PyObject *m);
 int sdl_render_module(PyObject *m);

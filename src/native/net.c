@@ -400,6 +400,7 @@ Stream_recv(PyObject *self_obj, PyObject *args, PyObject *kwds)
     bool timeout = false;
     int nread = 0;
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     NET_StreamSocket *sock = net_stream_ptr(st, self_obj, &errmsg);
     if (sock) {
         if (timeout_ms != 0) {
@@ -635,6 +636,7 @@ Server_init(PyObject *self_obj, PyObject *args, PyObject *kwds)
     int result = 0;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     if (ensure_net_init_locked(st, errbuf, sizeof errbuf) < 0) {
         result = -1;
     } else {
@@ -651,7 +653,7 @@ Server_init(PyObject *self_obj, PyObject *args, PyObject *kwds)
     }
     PYSDL3_UNLOCK(st);
     if (result < 0) {
-        PyErr_SetString(st->SdlError, errbuf);
+        pysdl3_raise(st, errbuf);
     }
     return result;
 }
@@ -690,6 +692,7 @@ Server_accept(PyObject *self_obj, PyObject *args, PyObject *kwds)
     const char *errmsg = NULL;
     NET_StreamSocket *client = NULL;
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     NET_Server *server = net_server_ptr(st, self_obj, &errmsg);
     if (server) {
         void *sockets[1] = {server};
@@ -880,6 +883,7 @@ DatagramSocket_init(PyObject *self_obj, PyObject *args, PyObject *kwds)
     int result = 0;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     if (ensure_net_init_locked(st, errbuf, sizeof errbuf) < 0) {
         result = -1;
     } else {
@@ -896,7 +900,7 @@ DatagramSocket_init(PyObject *self_obj, PyObject *args, PyObject *kwds)
     }
     PYSDL3_UNLOCK(st);
     if (result < 0) {
-        PyErr_SetString(st->SdlError, errbuf);
+        pysdl3_raise(st, errbuf);
     }
     return result;
 }
@@ -1002,6 +1006,7 @@ datagram_receive_impl(PyObject *self_obj, ModuleState *st, int max_bytes, int ti
     char addr_text[128] = "";
     unsigned int port = 0;
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     NET_DatagramSocket *sock = net_datagram_ptr(st, self_obj, &errmsg);
     if (sock) {
         void *sockets[1] = {sock};
@@ -1229,6 +1234,7 @@ net_resolve_hostname(PyObject *module, PyObject *args, PyObject *kwds)
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     NET_Address *addr = NULL;
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     if (ensure_net_init_locked(st, errbuf, sizeof errbuf) < 0) {
         ok = false;
     } else {
@@ -1300,6 +1306,7 @@ net_connect(PyObject *module, PyObject *args, PyObject *kwds)
     NET_StreamSocket *sock = NULL;
     NET_Address *addr = NULL;
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     if (ensure_net_init_locked(st, errbuf, sizeof errbuf) < 0) {
         ok = false;
     } else {

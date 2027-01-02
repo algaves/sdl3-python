@@ -147,6 +147,7 @@ mouse_warp_global(PyObject *self, PyObject *args, PyObject *kwds)
     bool ok;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     ok = SDL_WarpMouseGlobal(x, y);
     if (!ok) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
@@ -165,6 +166,7 @@ mouse_show(PyObject *self, PyObject *Py_UNUSED(ignored))
     bool ok;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     ok = SDL_ShowCursor();
     if (!ok) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
@@ -183,6 +185,7 @@ mouse_hide(PyObject *self, PyObject *Py_UNUSED(ignored))
     bool ok;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     ok = SDL_HideCursor();
     if (!ok) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
@@ -212,6 +215,7 @@ cursor_create_system_impl(PyTypeObject *tp, ModuleState *st, int cursor_id)
     unsigned long gen = 0;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     handle = SDL_CreateSystemCursor((SDL_SystemCursor)cursor_id);
     if (handle) {
         gen = st->generation;
@@ -242,6 +246,7 @@ cursor_create_color_impl(PyTypeObject *tp, ModuleState *st, PyObject *surface_ob
     const char *errmsg = NULL;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     surf = pysdl3_surface_ptr(st, surface_obj, &errmsg);
     if (surf) {
         handle = SDL_CreateColorCursor(surf, hot_x, hot_y);
@@ -375,6 +380,7 @@ cursor_set(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
     bool ok = false;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     SDL_Cursor *cur = cursor_state(self_obj, st, &errmsg);
     if (cur) {
         ok = SDL_SetCursor(cur);

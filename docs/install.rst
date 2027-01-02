@@ -36,9 +36,9 @@ Requirements (source builds)
   libraries (SDL3_image 3.4.10, SDL3_ttf 3.2.2, SDL3_mixer 3.2.6, SDL3_net
   3.2.0) are fetched as static libraries via CMake ``FetchContent``.
 * Development libraries for building the default satellite modules: libpng
-  and FreeType (for SDL3_image and SDL3_ttf). SDL3_mixer is built with only
-  built-in WAVE/AIFF/VOC/AU decoding, and SDL3_net has no external
-  dependencies. The resulting extension links libpng and FreeType dynamically
+  and FreeType (for SDL3_image and SDL3_ttf). By default SDL3_mixer is built
+  with only built-in WAVE/AIFF/VOC/AU decoding, and SDL3_net has no external
+  dependencies. See :ref:`install-codecs` for the opt-in codecs. The resulting extension links libpng and FreeType dynamically
   at runtime.
 
 System dependencies for source builds
@@ -162,12 +162,33 @@ targeting **Python 3.10+** (Pyodide does not support Python 3.8 or 3.9).
 
 * ``CMakeLists.txt`` enforces Python >= 3.10 when building under
   ``EMSCRIPTEN``, keeps ``SDL_STATIC ON``, enables position-independent code,
-  and defaults ``PYSDL3_WITH_NET=OFF`` and ``PYSDL3_WITH_SHADERCROSS=OFF``.
+  and defaults ``PYSDL3_WITH_TTF``, ``PYSDL3_WITH_NET`` and
+  ``PYSDL3_WITH_SHADERCROSS`` to ``OFF``.
 * Single-threaded builds without Emscripten pthreads safely disable
   ``PYSDL3_LOCK`` in ``src/native/common.h``.
 * In the browser, use a non-blocking loop (``await asyncio.sleep(1 / 60)`` or
   ``requestAnimationFrame``) instead of a blocking ``while running:`` loop so
   the tab remains responsive. See ``examples/web/pyodide_demo.html``.
+
+Limitations
+~~~~~~~~~~~
+
+These raise :class:`NotImplementedError` on Emscripten:
+
+* ``sdl3.app.run`` (SDL's main callbacks). Drive your own loop with
+  ``await asyncio.sleep(...)`` instead.
+* ``sdl3.ui`` message boxes (``ui.tray_supported()`` returns ``False``).
+* ``sdl3.process``, ``sdl3.hidapi`` and ``sdl3.loadso``.
+
+The build has no GPU backend (``sdl3.gpu.get_drivers()`` is empty), so
+``sdl3.gpu.Device()`` raises :class:`SdlError`. Draw with ``sdl3.Renderer``.
+
+Pyodide has no threads, which also means:
+
+* ``sdl3.asyncio`` polls from the running event loop instead of a reaper thread.
+* SDL error messages are cut at 127 bytes.
+* Blocking calls such as ``time.sleep`` or ``wait_event`` freeze the page, and
+  audio callbacks (recording included) cannot run while they do.
 
 To build a ``wasm32`` wheel locally with the matching Emscripten SDK:
 
@@ -229,10 +250,131 @@ Option                       Default   Module
 ``PYSDL3_WITH_SHADERCROSS``  ``OFF``   ``sdl3.shadercross`` (SDL_shadercross)
 ============================ ========= =========================================
 
+Individual formats of SDL3_image, SDL3_mixer and SDL3_ttf have their own
+options; see :ref:`install-codecs`.
+
 ``sdl3.shadercross`` is opt-in because SDL_shadercross has no release tags and
 requires large vendored submodules (SPIRV-Cross, SPIRV-Tools, SPIRV-Headers,
 and DXC). If a satellite module is not built, importing it or accessing it as
 ``sdl3.<module>`` raises an ``ImportError`` explaining how to rebuild.
+
+.. _install-codecs:
+
+Optional codecs and text features
+---------------------------------
+
+The following options are all ``OFF`` by default, so published wheels do not
+include these formats. Enable them in a source build:
+
+========================= ================= =================================== ======================
+Option                    Adds              Implementation                      System library
+========================= ================= =================================== ======================
+``PYSDL3_IMAGE_WEBP``     WEBP images       libwebp (with demux and mux)        Loaded at runtime
+``PYSDL3_IMAGE_AVIF``     AVIF images       libavif >= 1.0                      Loaded at runtime
+``PYSDL3_IMAGE_TIFF``     TIFF images       libtiff                             Loaded at runtime
+``PYSDL3_IMAGE_JXL``      JPEG XL images    libjxl                              Loaded at runtime
+``PYSDL3_MIXER_VORBIS``   Ogg Vorbis audio  stb_vorbis (built in)               None
+``PYSDL3_MIXER_FLAC``     FLAC audio        dr_flac (built in)                  None
+``PYSDL3_MIXER_MP3``      MP3 audio         dr_mp3 (built in)                   None
+``PYSDL3_MIXER_OPUS``     Opus audio        opusfile (with libopus and libogg)  Loaded at runtime
+``PYSDL3_TTF_HARFBUZZ``   Text shaping      HarfBuzz >= 2.3.1                   Linked
+``PYSDL3_TTF_PLUTOSVG``   SVG color emoji   PlutoSVG and PlutoVG                Linked
+========================= ================= =================================== ======================
+
+Development packages for the external libraries:
+
+.. code-block:: console
+
+   # Debian / Ubuntu (PlutoSVG is only packaged by some releases)
+   sudo apt-get install -y libwebp-dev libavif-dev libtiff-dev libjxl-dev \
+     libopusfile-dev libharfbuzz-dev libplutosvg-dev
+
+   # Fedora
+   sudo dnf install -y libwebp-devel libavif-devel libtiff-devel libjxl-devel \
+     opusfile-devel harfbuzz-devel plutosvg-devel
+
+For example:
+
+.. code-block:: console
+
+   CMAKE_ARGS="-DPYSDL3_MIXER_MP3=ON -DPYSDL3_MIXER_VORBIS=ON -DPYSDL3_IMAGE_WEBP=ON" \
+     pip install --no-binary sdl3-python sdl3-python
+
+Notes:
+
+* If a requested library is not found, the CMake configuration fails. It does
+  not silently build without the format.
+* Libraries marked *loaded at runtime* are opened by SDL3_image or SDL3_mixer
+  when first needed, so they must also be installed on the machine that runs the
+  extension. Wheel repair tools (``auditwheel``, ``delocate``) do not see them.
+  To link them instead, add ``-DSDLIMAGE_DEPS_SHARED=OFF`` or
+  ``-DSDLMIXER_DEPS_SHARED=OFF`` in a fresh build directory. With
+  ``SDLIMAGE_DEPS_SHARED=OFF`` this also applies to libpng.
+* Libraries marked *linked* are required to ``import sdl3`` at all.
+* The libraries come from your system (or from a prefix given in
+  ``CMAKE_PREFIX_PATH``); ``sdl3-python`` does not vendor or download them.
+  Linking static archives may require listing their own dependencies by hand,
+  and this is not tested.
+* PlutoSVG installed outside the default system prefix also needs that prefix's
+  headers and libraries passed explicitly:
+  ``-DCMAKE_C_FLAGS=-I<prefix>/include`` and
+  ``-DCMAKE_MODULE_LINKER_FLAGS=-L<prefix>/lib``.
+* On macOS, SDL3_image loads TIFF through ImageIO, so ``PYSDL3_IMAGE_TIFF``
+  does not need libtiff there.
+* Set these through the ``PYSDL3_*`` options. The matching ``SDLIMAGE_*``,
+  ``SDLMIXER_*`` and ``SDLTTF_*`` format switches are overwritten on every
+  configure.
+
+.. _install-shadercross:
+
+Building with ``sdl3.shadercross`` (optional)
+---------------------------------------------
+
+``sdl3.shadercross`` is an optional satellite module. The default build leaves
+it out, and ``import sdl3`` still works without it.
+
+**Prerequisites**
+
+* The source build requirements listed above (CMake >= 3.16, a C11 compiler).
+* ``git`` and network access to ``github.com`` on the first build. The CMake
+  configuration fetches SDL_shadercross with ``FetchContent`` from
+  ``https://github.com/libsdl-org/SDL_shadercross.git`` (branch ``main``,
+  shallow clone, submodules recursively). SDL_shadercross has no release tags,
+  so the build does not pin a version.
+* SDL_shadercross pulls in large submodules (SPIRV-Cross, SPIRV-Tools,
+  SPIRV-Headers, and DXC), which is why the module is opt-in.
+
+**Build steps**
+
+The flag is a normal CMake option, so pass it through ``CMAKE_ARGS`` as
+described in `Installing from source with pip`_. Use ``--no-binary`` so pip
+builds from source instead of installing a precompiled wheel:
+
+.. code-block:: console
+
+   CMAKE_ARGS="-DPYSDL3_WITH_SHADERCROSS=ON" pip install --no-binary sdl3-python sdl3-python
+
+To build from a local clone:
+
+.. code-block:: console
+
+   git clone https://github.com/algaves/sdl3-python.git
+   cd sdl3-python
+   CMAKE_ARGS="-DPYSDL3_WITH_SHADERCROSS=ON" pip install .
+
+**Checking availability at runtime**
+
+The module is present only if the build included it. Importing it in a
+``try`` block is the check:
+
+.. code-block:: python
+
+   try:
+       import sdl3.shadercross
+   except ImportError:
+       sdl3_shadercross = None  # built without PYSDL3_WITH_SHADERCROSS=ON
+   else:
+       sdl3_shadercross = sdl3.shadercross
 
 Extras
 ------

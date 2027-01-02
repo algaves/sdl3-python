@@ -34,6 +34,7 @@ haptic_get_ids(PyObject *self, PyObject *Py_UNUSED(ignored))
     SDL_HapticID *ids = NULL;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     ids = SDL_GetHaptics(&count);
     if (!ids) {
         pysdl3_capture_error(errbuf, sizeof errbuf);
@@ -78,6 +79,7 @@ haptic_init(PyObject *self_obj, PyObject *args, PyObject *kwds)
     unsigned long gen = 0;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     handle = SDL_OpenHaptic((SDL_HapticID)instance_id);
     if (handle) {
         gen = st->generation;
@@ -221,6 +223,7 @@ haptic_rumble_init(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
     bool ok = false;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     SDL_Haptic *h = haptic_state(self_obj, st, &errmsg);
     if (h) {
         ok = SDL_InitHapticRumble(h);
@@ -253,6 +256,7 @@ haptic_rumble_play(PyObject *self_obj, PyObject *args, PyObject *kwds)
     bool ok = false;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     SDL_Haptic *h = haptic_state(self_obj, st, &errmsg);
     if (h) {
         ok = SDL_PlayHapticRumble(h, strength, (Uint32)length_ms);
@@ -279,6 +283,7 @@ haptic_rumble_stop(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
     bool ok = false;
     char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
     PYSDL3_LOCK(st);
+    SDL_ClearError();
     SDL_Haptic *h = haptic_state(self_obj, st, &errmsg);
     if (h) {
         ok = SDL_StopHapticRumble(h);

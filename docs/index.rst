@@ -1,5 +1,5 @@
-sdl3-python
-===========
+SDL3 for Python
+===============
 
 ``sdl3-python`` provides Python 3.8+ bindings for SDL 3.4.22. The API follows SDL3
 closely: functions, classes, and constants keep their SDL names (with the
@@ -29,6 +29,7 @@ Highlights
    quickstart
    tutorials/index
    examples
+   numpy
    architecture
    api
    roadmap

@@ -3,8 +3,10 @@ from __future__ import annotations
 import os
 from typing import Any
 
+from typing_extensions import Buffer as _Buffer
+
 PathLike = str | bytes | os.PathLike[str] | os.PathLike[bytes]
-BufferLike = bytes | bytearray | memoryview
+BufferLike = _Buffer
 
 class AsyncIOQueue:
     def __init__(self) -> None: ...

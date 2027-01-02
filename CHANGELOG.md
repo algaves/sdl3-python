@@ -4,6 +4,42 @@ All notable changes to `sdl3-python` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2027a0] - Unreleased
+
+### Added
+- NumPy interoperability without a dependency: `Surface` supports the buffer protocol and `__array_interface__`, and gains a constructor, `from_buffer`, `from_array` and `update`; `PIXELFORMAT_RGB24`; `numpy` extra (#47).
+- Errors: `SdlMemoryError` (also a `MemoryError`), `set_error`, `clear_error`, `check_error`, `error_scope` and `SdlError.from_sdl` (#48).
+- Video: display enumeration and modes (`get_displays`, `DisplayMode`, ...), new `Window` properties (size limits, opacity, fullscreen, borders, grabs) and `Window.set_icon` (#39).
+- Render: `Renderer` blend mode, clip, viewport, scale, logical presentation, vsync and render-target properties; `create_texture`, point/line drawing and `draw_geometry` (#42).
+- Events: window, wheel, text, drop, touch and pen payloads; synthetic `Event(...)`, `push_event`, `peek_events`, `has_event`, `flush_event(s)`, event filter and watchers (#40).
+- Keyboard: `SCANCODE_*` and `KMOD_*` constants, modifier state, name/code conversion and text input helpers (#38).
+- Audio: device listing, recording devices and `AudioStream` (#44).
+- Joystick and gamepad: rumble, LED, hats, balls, GUID, power and connection state, gamepad mappings (#46).
+- `sdl3.gpu`: command buffers, render/compute/copy passes, pipelines, buffers, textures, samplers and fences (#41).
+- Opt-in `PYSDL3_IMAGE_*`, `PYSDL3_MIXER_*` and `PYSDL3_TTF_*` codec CMake options, all `OFF` by default (#43).
+- Build instructions for the optional `sdl3.shadercross` module (#45).
+
+### Changed
+- SDL out-of-memory failures raise `SdlMemoryError`.
+- `Surface()` now needs `width` and `height` (it used to return a closed surface).
+- `Storage.write_file` accepts any bytes-like object, not only read-only ones.
+- `wait_event` releases the GIL and checks for signals.
+- Inside the `app.run` event callback, pump, poll and wait no longer pump.
+- A second `Renderer.__init__`, or drawing another renderer's texture, raises `ValueError`.
+- A wrong window type in `gpu.Device.claim_window`, `release_window` or `swapchain_format` raises `TypeError` (was `ValueError`).
+- `quit()` now destroys GPU devices, and `quit_subsystem(INIT_VIDEO)` does not stop video while a GPU device is open.
+
+### Fixed
+- `AsyncIO.write_async` released its data while SDL was still writing it; the queue now holds the buffer until the result is collected or the queue is closed, so resizing a `bytearray` before then raises `BufferError`.
+- Editable installs (`pip install -e .`, `uv sync`) left the extension in the repository root instead of `src/sdl3`, and downloaded sources into a root `_deps/`.
+- Pyodide: pressing a key in the browser raised a linking error (`emscripten_compute_dom_pk_code`).
+- Pyodide: `app.run` crashed the runtime; it and message boxes now raise `NotImplementedError`.
+- Pyodide: `sdl3.asyncio.load_file` and `open` failed for lack of threads.
+- A failed SDL call no longer reports the message left by an earlier one, and a truncated or non-UTF-8 message no longer raises `UnicodeDecodeError`.
+- A `Window` kept after `quit()` no longer reaches SDL as a dangling pointer.
+- `quit_subsystem(INIT_AUDIO)` no longer leaves `AudioDevice` with a freed stream.
+- `app.run()` now tears down like `quit()`: objects that outlive it are invalidated, so an old `Mixer` no longer crashes and an old `Window` cannot alias a new one.
+
 ## [2026a3] - Unreleased
 
 ### Added
@@ -15,7 +51,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - I/O & Storage: `sdl3.properties`, `sdl3.filesystem`, `sdl3.storage`, `sdl3.process`.
   - Media & Graphics: `sdl3.rect`, `sdl3.blendmode`, `sdl3.camera`, `sdl3.vulkan`, `sdl3.metal`, `sdl3.gl`.
   - Low-level & Sync: `sdl3.guid`, `sdl3.hidapi`, `sdl3.loadso`, `sdl3.thread` (`Mutex`, `AtomicInt`, thread priority).
-- Experimental **Pyodide / WebAssembly** support targeting Python 3.10+ (`.github/workflows/pyodide.yml`, `examples/web/pyodide_demo.html` running fullscreen Pong, Emscripten Python >= 3.10 check in `CMakeLists.txt`, and single-threaded `PYSDL3_LOCK` guard in `src/native/common.h`) (#3).
+- Experimental **Pyodide / WebAssembly** support targeting Python 3.10+ (`build-pyodide` job in `.github/workflows/publish.yml`, `examples/web/pyodide_demo.html` running fullscreen Pong, Emscripten Python >= 3.10 check in `CMakeLists.txt`, and single-threaded `PYSDL3_LOCK` guard in `src/native/common.h`) (#3).
 - `PYSDL3_SHARED_SDL` CMake option (default `OFF`) allowing SDL3 and satellite libraries to be built and installed as shared libraries inside `sdl3/` when desired (#9).
 - Windows wheel DLL audit step (`delvewheel show` and wheel `.dll`/`.pyd` listing) plus `pytest` smoke test execution in `.github/workflows/publish.yml` (#9).
 - Portable module-by-module smoke test suite (`tests/test_modules_smoke.py`) covering core, video, render, events, keyboard, audio, joystick/gamepad, `iostream`, `asyncio`, `image`, `ttf`, `mixer`, `net`, `gpu`, and optional `shadercross`.

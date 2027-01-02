@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import os
+import sys
 from datetime import datetime, timezone
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
+
+import pytest
 
 import sdl3
 from sdl3 import system, timer, ui
@@ -125,3 +128,9 @@ def test_ui_enums_and_tray_supported() -> None:
     assert ui.MessageBoxFlag.BUTTONS_LEFT_TO_RIGHT == 0x80
     assert ui.MessageBoxFlag.BUTTONS_RIGHT_TO_LEFT == 0x100
     assert isinstance(ui.tray_supported(), bool)
+
+
+@pytest.mark.skipif(sys.platform != "emscripten", reason="Emscripten only")
+def test_message_box_is_rejected_on_emscripten() -> None:
+    with pytest.raises(NotImplementedError, match="Emscripten"):
+        ui.message_box(ui.MessageBoxFlag.ERROR, "title", "message")

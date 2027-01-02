@@ -14,6 +14,7 @@ importable C extension module.
 All public symbols are listed in ``sdl3.__all__`` and documented by category:
 
 * :doc:`classes` — :class:`~sdl3.SdlError`, :class:`~sdl3.Window`,
+  :class:`~sdl3.DisplayMode`,
   :class:`~sdl3.Renderer`, :class:`~sdl3.Surface`, :class:`~sdl3.Texture`,
   :class:`~sdl3.Event`, :class:`~sdl3.AudioDevice`, :class:`~sdl3.Joystick`,
   and :class:`~sdl3.Gamepad`, plus the satellite-module classes below.
@@ -106,23 +107,64 @@ importing ``sdl3.<module>`` or accessing it as ``sdl3.<module>`` raises an
    lazily on first use.
 
 .. py:module:: sdl3.gpu
-   :synopsis: SDL3_gpu device, shader, and capability queries.
+   :synopsis: SDL3_gpu devices, resources, pipelines, command buffers, and passes.
 
 ``sdl3.gpu``
    :class:`Device` (``driver``, ``claim_window``, ``release_window``,
    ``swapchain_format``, ``create_shader``), :class:`Shader`, driver queries
-   (``get_num_drivers``, ``get_driver``, ``supports_shader_formats``), and
-   ``GPU_SHADERFORMAT_*`` / ``GPUSHADERSTAGE_*`` constants.
+   (``get_num_drivers``, ``get_driver``, ``get_drivers``,
+   ``supports_shader_formats``), and ``GPU_*`` / ``GPUSHADERSTAGE_*`` constants.
+
+   A :class:`Device` creates :class:`Buffer`, :class:`TransferBuffer`,
+   :class:`Texture`, :class:`Sampler`, :class:`GraphicsPipeline` and
+   :class:`ComputePipeline` objects. Work is recorded in a
+   :class:`CommandBuffer`, inside one :class:`RenderPass`, :class:`ComputePass`
+   or :class:`CopyPass` at a time::
+
+      with device.acquire_command_buffer() as cmd:
+          texture = cmd.wait_and_acquire_swapchain_texture(window)
+          if texture is not None:  # None while the window is hidden
+              target = gpu.ColorTargetInfo(texture, clear_color=(0, 0, 0, 1))
+              with cmd.begin_render_pass([target]) as render_pass:
+                  render_pass.bind_graphics_pipeline(pipeline)
+                  render_pass.draw_primitives(3)
+
+   * A command buffer is *recording* until it is submitted or cancelled; using
+     it afterwards raises ``ValueError``. So does submitting it with a pass in
+     progress, which leaves it recording.
+   * ``cancel()`` raises ``ValueError`` once a swapchain texture was acquired,
+     as SDL requires such a command buffer to be submitted.
+   * The ``with`` block of a command buffer submits it. If the block raises, it
+     is cancelled instead, or submitted if it acquired a swapchain texture. The
+     block of a pass always ends the pass.
+   * A command buffer and its passes may only be used from the thread that
+     acquired it; other threads get ``RuntimeError``.
+   * ``Device.wait_for_idle()``, ``Device.wait_for_fences()`` and
+     ``CommandBuffer.wait_and_acquire_swapchain_texture()`` let other Python
+     threads run. Closing the device meanwhile waits for them to return.
+   * Resources keep their device alive. ``Device.close()`` and ``sdl3.quit()``
+     close everything that was created from it. ``sdl3.quit_subsystem()`` does
+     not stop the video subsystem while a device is open.
+   * ``TransferBuffer.write()`` and ``read()`` copy the data; the mapped memory
+     itself is not exposed. Downloads can be read once the
+     :class:`Fence` returned by ``submit_and_acquire_fence()`` is signalled.
+
+   Missing bindings, wrong usage flags and out-of-range copies raise
+   ``ValueError``. As in SDL, what a draw or shader does is not checked: vertex
+   counts beyond the end of a buffer, shader resource counts that do not match
+   the shader code, or a pipeline whose formats differ from the render targets
+   have undefined results. ``Device(debug=True)`` enables the checks of SDL and
+   of the graphics driver.
 
 .. py:module:: sdl3.shadercross
    :synopsis: HLSL/SPIR-V shader compilation and reflection via SDL_shadercross.
 
-``sdl3.shadercross`` (opt-in)
+``sdl3.shadercross`` (optional)
    ``compile_spirv_from_hlsl``, ``compile_dxbc_from_spirv``,
    ``compile_dxil_from_spirv``, ``transpile_msl_from_spirv``,
-   ``reflect_graphics_spirv``, and format queries. Requires a build with
-   ``-DPYSDL3_WITH_SHADERCROSS=ON``; otherwise importing the module raises a
-   clear ``ImportError``.
+   ``reflect_graphics_spirv``, and format queries. Optional: requires a build
+   with ``-DPYSDL3_WITH_SHADERCROSS=ON`` (see :ref:`install-shadercross`);
+   otherwise importing the module raises a clear ``ImportError``.
 
 Implementation notes
 --------------------

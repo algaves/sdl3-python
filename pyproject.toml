@@ -105,7 +105,16 @@ Changelog = "https://github.com/algaves/sdl3-python/releases"
 
 [project.optional-dependencies]
 dev = ["mypy==1.14.1", "ruff>=0.17", "pytest>=7"]
-docs = ["sphinx>=9", "sphinx-rtd-theme>=3.1", "sphinx-autobuild>=2024.10.3"]
+numpy = ["numpy"]
+docs = [
+    "sphinx>=7.1,<7.2; python_version < '3.9'",
+    "sphinx>=7.4,<8.0; python_version == '3.9'",
+    "sphinx>=8.1,<9.0; python_version == '3.10'",
+    "sphinx>=9; python_version >= '3.11'",
+    "sphinx-rtd-theme>=3.1",
+    "sphinx-autobuild>=2021.3.14; python_version < '3.10'",
+    "sphinx-autobuild>=2024.10.3; python_version >= '3.10'",
+]
 
 [tool.ruff]
 # No explicit target-version: inferred from `project.requires-python` (>=3.8),

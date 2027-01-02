@@ -4,6 +4,17 @@ project(sdl3-python C)
 # For clang-tidy / IDE tooling: emits compile_commands.json in the build dir.
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+# scikit-build-core's inplace editable mode (pyproject.toml) configures in the
+# source tree. Keep the downloads under build/; the extension is placed in
+# src/sdl3 near the end of this file.
+set(_pysdl3_inplace OFF)
+if(SKBUILD_STATE STREQUAL "editable" AND CMAKE_CURRENT_BINARY_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+  set(_pysdl3_inplace ON)
+  # A cache entry, or FetchContent's own default (root _deps/) wins when the
+  # source tree already has a CMakeCache.txt. A user's -D still takes priority.
+  set(FETCHCONTENT_BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/build/_deps" CACHE PATH "Downloaded sources")
+endif()
+
 find_package(Python COMPONENTS Interpreter Development.Module QUIET)
 
 if(NOT PYTHON_EXECUTABLE)
@@ -172,6 +183,23 @@ option(PYSDL3_WITH_MIXER "Build the sdl3.mixer module (SDL3_mixer)" ON)
 option(PYSDL3_WITH_NET "Build the sdl3.net module (SDL3_net)" ON)
 option(PYSDL3_WITH_SHADERCROSS "Build the sdl3.shadercross module (SDL_shadercross)" OFF)
 
+# Opt-in codecs and text features of the satellite libraries. All default to OFF
+# so the published wheels stay small and free of extra dependencies. Each one is
+# forced into the matching SDL* cache variable on every configure, so turning an
+# option back OFF in an existing build directory takes effect. The SDL*_STRICT
+# variables make a missing system library a configure error instead of a build
+# that silently lacks the codec.
+option(PYSDL3_IMAGE_WEBP "sdl3.image: WEBP (needs libwebp)" OFF)
+option(PYSDL3_IMAGE_AVIF "sdl3.image: AVIF (needs libavif >= 1.0)" OFF)
+option(PYSDL3_IMAGE_TIFF "sdl3.image: TIFF (needs libtiff)" OFF)
+option(PYSDL3_IMAGE_JXL "sdl3.image: JPEG XL (needs libjxl)" OFF)
+option(PYSDL3_MIXER_VORBIS "sdl3.mixer: Ogg Vorbis (built-in stb_vorbis)" OFF)
+option(PYSDL3_MIXER_FLAC "sdl3.mixer: FLAC (built-in dr_flac)" OFF)
+option(PYSDL3_MIXER_MP3 "sdl3.mixer: MP3 (built-in dr_mp3)" OFF)
+option(PYSDL3_MIXER_OPUS "sdl3.mixer: Opus (needs opusfile)" OFF)
+option(PYSDL3_TTF_HARFBUZZ "sdl3.ttf: HarfBuzz text shaping (needs harfbuzz)" OFF)
+option(PYSDL3_TTF_PLUTOSVG "sdl3.ttf: SVG color emoji (needs plutosvg and plutovg)" OFF)
+
 if(PYSDL3_SHARED_SDL)
   set(BUILD_SHARED_LIBS ON)
 else()
@@ -197,24 +225,28 @@ if(PYSDL3_WITH_IMAGE)
   set(SDLIMAGE_TESTS OFF CACHE BOOL "" FORCE)
   set(SDLIMAGE_INSTALL OFF CACHE BOOL "" FORCE)
   # Built-in codecs stay on (BMP, GIF, JPG via stb, SVG via nanosvg, TGA, ...);
-  # libpng comes from the system. Formats needing unvendored third-party
-  # libraries are disabled.
+  # libpng comes from the system. Formats needing other third-party libraries
+  # are opt-in (PYSDL3_IMAGE_*).
   set(SDLIMAGE_PNG ON CACHE BOOL "" FORCE)
   set(SDLIMAGE_PNG_LIBPNG ON CACHE BOOL "" FORCE)
   set(SDLIMAGE_JPG ON CACHE BOOL "" FORCE)
   set(SDLIMAGE_BACKEND_STB ON CACHE BOOL "" FORCE)
   set(SDLIMAGE_GIF ON CACHE BOOL "" FORCE)
   set(SDLIMAGE_SVG ON CACHE BOOL "" FORCE)
-  set(SDLIMAGE_WEBP OFF CACHE BOOL "" FORCE)
-  set(SDLIMAGE_TIF OFF CACHE BOOL "" FORCE)
-  set(SDLIMAGE_AVIF OFF CACHE BOOL "" FORCE)
-  set(SDLIMAGE_JXL OFF CACHE BOOL "" FORCE)
+  set(SDLIMAGE_WEBP "${PYSDL3_IMAGE_WEBP}" CACHE BOOL "" FORCE)
+  set(SDLIMAGE_TIF "${PYSDL3_IMAGE_TIFF}" CACHE BOOL "" FORCE)
+  set(SDLIMAGE_AVIF "${PYSDL3_IMAGE_AVIF}" CACHE BOOL "" FORCE)
+  set(SDLIMAGE_JXL "${PYSDL3_IMAGE_JXL}" CACHE BOOL "" FORCE)
+  if(PYSDL3_IMAGE_WEBP OR PYSDL3_IMAGE_TIFF OR PYSDL3_IMAGE_AVIF OR PYSDL3_IMAGE_JXL)
+    set(SDLIMAGE_STRICT ON)
+  endif()
   set(SDLIMAGE_ANI OFF CACHE BOOL "" FORCE)
   FetchContent_Declare(
     SDL3_image
     URL https://github.com/libsdl-org/SDL_image/releases/download/release-3.4.10/SDL3_image-3.4.10.tar.gz
   )
   FetchContent_MakeAvailable(SDL3_image)
+  unset(SDLIMAGE_STRICT)
 endif()
 
 if(PYSDL3_WITH_TTF)
@@ -222,13 +254,17 @@ if(PYSDL3_WITH_TTF)
   set(SDLTTF_SAMPLES OFF CACHE BOOL "" FORCE)
   set(SDLTTF_TESTS OFF CACHE BOOL "" FORCE)
   set(SDLTTF_INSTALL OFF CACHE BOOL "" FORCE)
-  set(SDLTTF_HARFBUZZ OFF CACHE BOOL "" FORCE)
-  set(SDLTTF_PLUTOSVG OFF CACHE BOOL "" FORCE)
+  set(SDLTTF_HARFBUZZ "${PYSDL3_TTF_HARFBUZZ}" CACHE BOOL "" FORCE)
+  set(SDLTTF_PLUTOSVG "${PYSDL3_TTF_PLUTOSVG}" CACHE BOOL "" FORCE)
+  if(PYSDL3_TTF_HARFBUZZ OR PYSDL3_TTF_PLUTOSVG)
+    set(SDLTTF_STRICT ON)
+  endif()
   FetchContent_Declare(
     SDL3_ttf
     URL https://github.com/libsdl-org/SDL_ttf/releases/download/release-3.2.2/SDL3_ttf-3.2.2.tar.gz
   )
   FetchContent_MakeAvailable(SDL3_ttf)
+  unset(SDLTTF_STRICT)
 endif()
 
 if(PYSDL3_WITH_MIXER)
@@ -236,25 +272,32 @@ if(PYSDL3_WITH_MIXER)
   set(SDLMIXER_EXAMPLES OFF CACHE BOOL "" FORCE)
   set(SDLMIXER_TESTS OFF CACHE BOOL "" FORCE)
   set(SDLMIXER_INSTALL OFF CACHE BOOL "" FORCE)
-  # Keep only the decoders implemented in-tree; no external codec libraries.
+  # Only the decoders implemented in-tree are on by default. Vorbis, FLAC and MP3
+  # are also in-tree but opt-in (PYSDL3_MIXER_*); only Opus needs a library.
   set(SDLMIXER_WAVE ON CACHE BOOL "" FORCE)
   set(SDLMIXER_AIFF ON CACHE BOOL "" FORCE)
   set(SDLMIXER_VOC ON CACHE BOOL "" FORCE)
   set(SDLMIXER_AU ON CACHE BOOL "" FORCE)
-  set(SDLMIXER_FLAC OFF CACHE BOOL "" FORCE)
-  set(SDLMIXER_MP3 OFF CACHE BOOL "" FORCE)
+  set(SDLMIXER_FLAC "${PYSDL3_MIXER_FLAC}" CACHE BOOL "" FORCE)
+  set(SDLMIXER_FLAC_LIBFLAC OFF CACHE BOOL "" FORCE)
+  set(SDLMIXER_MP3 "${PYSDL3_MIXER_MP3}" CACHE BOOL "" FORCE)
+  set(SDLMIXER_MP3_MPG123 OFF CACHE BOOL "" FORCE)
   set(SDLMIXER_MOD OFF CACHE BOOL "" FORCE)
   set(SDLMIXER_MIDI OFF CACHE BOOL "" FORCE)
   set(SDLMIXER_GME OFF CACHE BOOL "" FORCE)
-  set(SDLMIXER_OPUS OFF CACHE BOOL "" FORCE)
-  set(SDLMIXER_VORBIS_STB OFF CACHE BOOL "" FORCE)
+  set(SDLMIXER_OPUS "${PYSDL3_MIXER_OPUS}" CACHE BOOL "" FORCE)
+  set(SDLMIXER_VORBIS_STB "${PYSDL3_MIXER_VORBIS}" CACHE BOOL "" FORCE)
   set(SDLMIXER_VORBIS_VORBISFILE OFF CACHE BOOL "" FORCE)
   set(SDLMIXER_WAVPACK OFF CACHE BOOL "" FORCE)
+  if(PYSDL3_MIXER_OPUS)
+    set(SDLMIXER_STRICT ON)
+  endif()
   FetchContent_Declare(
     SDL3_mixer
     URL https://github.com/libsdl-org/SDL_mixer/releases/download/release-3.2.6/SDL3_mixer-3.2.6.tar.gz
   )
   FetchContent_MakeAvailable(SDL3_mixer)
+  unset(SDLMIXER_STRICT)
 endif()
 
 if(PYSDL3_WITH_NET)
@@ -356,6 +399,11 @@ if(PYSDL3_WITH_SHADERCROSS)
   list(APPEND PYSDL3_SATELLITE_DEFS PYSDL3_HAS_SHADERCROSS=1)
 endif()
 target_link_libraries(pysdl3 PRIVATE ${PYSDL3_SDL3_TARGET} ${PYSDL3_SATELLITE_LIBS})
+if(EMSCRIPTEN)
+  # SDL needs this for every keyboard event, and Pyodide's main module does not
+  # export it: compile Emscripten's own implementation into the extension.
+  target_sources(pysdl3 PRIVATE "${EMSCRIPTEN_ROOT_PATH}/system/lib/html5/dom_pk_codes.c")
+endif()
 if(APPLE)
   target_link_options(pysdl3 PRIVATE "-undefined" "dynamic_lookup")
 elseif(ANDROID AND NOT Python_Development.Module_FOUND)
@@ -387,6 +435,9 @@ install(TARGETS pysdl3 ${PYSDL3_SHARED_INSTALL_TARGETS} LIBRARY DESTINATION sdl3
 # multi-config generators append a configuration subdirectory to
 # CMAKE_*_OUTPUT_DIRECTORY unless the per-config property is set, so pin every
 # output path to the requested directory explicitly.
+if(_pysdl3_inplace AND NOT CMAKE_LIBRARY_OUTPUT_DIRECTORY)
+  set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/src/sdl3")
+endif()
 if(CMAKE_LIBRARY_OUTPUT_DIRECTORY)
   set(_pysdl3_out "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}")
   set_target_properties(pysdl3 PROPERTIES
