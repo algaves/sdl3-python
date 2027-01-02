@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
 try:
     from . import (
@@ -36,6 +36,9 @@ except ImportError as exc:  # pragma: no cover - depends on build configuration
     raise ImportError(
         "sdl3.gpu is not available: failed to load SDL_gpu bindings from the native sdl3 extension"
     ) from exc
+
+if TYPE_CHECKING:
+    from .rect import FColorLike
 
 # The GPU_TEXTUREFORMAT_*, GPU_LOADOP_*, ... values come from SDL's enums as one
 # dict; gpu.pyi lists them all.
@@ -122,7 +125,7 @@ class ColorTargetInfo(NamedTuple):
     """
 
     texture: Texture
-    clear_color: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
+    clear_color: FColorLike = (0.0, 0.0, 0.0, 0.0)
     load_op: int = _gpu_constants["GPU_LOADOP_CLEAR"]
     store_op: int = _gpu_constants["GPU_STOREOP_STORE"]
     mip_level: int = 0

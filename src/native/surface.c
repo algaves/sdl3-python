@@ -726,7 +726,79 @@ done:
     return (PyObject *)self;
 }
 
+PyDoc_STRVAR(Surface_convert_doc,
+             "convert(format) -> Surface\n\n"
+             "Return an independent copy of the surface in another pixel format. Converting to\n"
+             "PIXELFORMAT_INDEX8 maps the colors onto a new 3-3-2 palette.");
+
+/* SDL_ConvertSurface(), except that SDL reads past the end of a palette with fewer
+   colors than the pixels can index when the result has more than 8 bits per channel.
+   Its conversions to 32-bit formats are safe and lose nothing. Call with the lock held. */
+static SDL_Surface *
+convert_locked(SDL_Surface *source, SDL_PixelFormat format)
+{
+    const SDL_Palette *palette = SDL_GetSurfacePalette(source);
+    bool wide = SDL_BITSPERPIXEL(format) > 32 || SDL_ISPIXELFORMAT_10BIT(format);
+    if (!palette || !wide || palette->ncolors >= (1 << SDL_BITSPERPIXEL(source->format))) {
+        return SDL_ConvertSurface(source, format);
+    }
+    SDL_Surface *rgba = SDL_ConvertSurface(source, SDL_PIXELFORMAT_RGBA32);
+    SDL_Surface *result = rgba ? SDL_ConvertSurface(rgba, format) : NULL;
+    SDL_DestroySurface(rgba);
+    return result;
+}
+
+static PyObject *
+Surface_convert(PyObject *self_obj, PyObject *args, PyObject *kwds)
+{
+    static char *kwlist[] = {"format", NULL};
+    unsigned int format = 0;
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "I:convert", kwlist, &format)) {
+        return NULL;
+    }
+    /* SDL only fills a new palette for 8 bits; the smaller ones stay all white. */
+    if (SDL_ISPIXELFORMAT_INDEXED(format) && SDL_BITSPERPIXEL(format) < 8) {
+        PyErr_SetString(PyExc_ValueError,
+                        "converting to an indexed format below 8 bits is not supported");
+        return NULL;
+    }
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    SurfaceObject *result = pysdl3_surface_alloc(st);
+    if (!result) {
+        return NULL;
+    }
+    const char *errmsg = NULL;
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    PYSDL3_LOCK(st);
+    /* Held throughout: SDL changes the source while it converts. */
+    SDL_Surface *s = pysdl3_surface_ptr(st, self_obj, &errmsg);
+    if (s) {
+        SDL_ClearError();
+        result->surface = convert_locked(s, (SDL_PixelFormat)format);
+        if (result->surface) {
+            result->gen = st->generation;
+        } else {
+            pysdl3_capture_error(errbuf, sizeof errbuf);
+        }
+    }
+    PYSDL3_UNLOCK(st);
+    if (result->surface) {
+        return (PyObject *)result;
+    }
+    Py_DECREF(result);
+    if (errmsg) {
+        PyErr_SetString(PyExc_ValueError, errmsg);
+        return NULL;
+    }
+    return pysdl3_raise(st, errbuf);
+}
+
 static PyMethodDef Surface_methods[] = {
+    {"convert", (PyCFunction)(void (*)(void))Surface_convert, METH_VARARGS | METH_KEYWORDS,
+     Surface_convert_doc},
     {"update", Surface_update, METH_O, Surface_update_doc},
     {"from_array", (PyCFunction)(void (*)(void))Surface_from_array,
      METH_CLASS | METH_VARARGS | METH_KEYWORDS, Surface_from_array_doc},
@@ -742,6 +814,10 @@ static PyGetSetDef Surface_getset[] = {
     {"height", Surface_get_height, NULL, Surface_height_doc, NULL},
     {"pitch", Surface_get_pitch, NULL, Surface_pitch_doc, NULL},
     {"format", Surface_get_format, NULL, Surface_format_doc, NULL},
+    {"palette", pysdl3_surface_get_palette, pysdl3_surface_set_palette,
+     "Palette of an indexed surface, or None. Reading returns a new handle to the same\n"
+     "palette, so changing its colors changes the surface.",
+     NULL},
     {"__array_interface__", Surface_get_array_interface, NULL,
      "NumPy array interface (version 3), zero copy.", NULL},
     {NULL, NULL, NULL, NULL, NULL}};
@@ -1004,7 +1080,563 @@ Texture_exit(PyObject *self_obj, PyObject *Py_UNUSED(args))
     return Texture_close(self_obj, NULL);
 }
 
+/* Returns the texture with st->lock HELD, or NULL (unlocked) with an exception
+   set. Arguments must be converted before calling. */
+static SDL_Texture *
+texture_begin(PyObject *self_obj, ModuleState **st_out)
+{
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    const char *errmsg = NULL;
+    PYSDL3_LOCK(st);
+    SDL_Texture *t = pysdl3_texture_ptr(st, self_obj, &errmsg);
+    if (!t) {
+        PYSDL3_UNLOCK(st);
+        PyErr_SetString(PyExc_ValueError, errmsg);
+        return NULL;
+    }
+    SDL_ClearError(); /* the caller reports through texture_end() */
+    *st_out = st;
+    return t;
+}
+
+/* Releases the lock taken by texture_begin; 0 if ok, else raise SdlError. */
+static int
+texture_end(ModuleState *st, bool ok)
+{
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    if (!ok) {
+        pysdl3_capture_error(errbuf, sizeof errbuf);
+    }
+    PYSDL3_UNLOCK(st);
+    if (!ok) {
+        pysdl3_raise(st, errbuf);
+        return -1;
+    }
+    return 0;
+}
+
+static int
+texture_require_value(PyObject *value, const char *name)
+{
+    if (!value) {
+        PyErr_Format(PyExc_AttributeError, "cannot delete %s", name);
+        return -1;
+    }
+    return 0;
+}
+
+static PyObject *
+Texture_get_format(PyObject *self_obj, void *Py_UNUSED(closure))
+{
+    ModuleState *st;
+    SDL_Texture *t = texture_begin(self_obj, &st);
+    if (!t) {
+        return NULL;
+    }
+    SDL_PixelFormat format = t->format;
+    (void)texture_end(st, true);
+    return PyLong_FromUnsignedLong((unsigned long)format);
+}
+
+/* Must be called with st->lock held; -1 if SDL reports no access. */
+static int
+texture_access(SDL_Texture *t)
+{
+    return (int)SDL_GetNumberProperty(SDL_GetTextureProperties(t), SDL_PROP_TEXTURE_ACCESS_NUMBER,
+                                      -1);
+}
+
+static PyObject *
+Texture_get_access(PyObject *self_obj, void *Py_UNUSED(closure))
+{
+    ModuleState *st;
+    SDL_Texture *t = texture_begin(self_obj, &st);
+    if (!t) {
+        return NULL;
+    }
+    int access = texture_access(t);
+    if (texture_end(st, access >= 0) < 0) {
+        return NULL;
+    }
+    return PyLong_FromLong(access);
+}
+
+static PyObject *
+Texture_get_blend_mode(PyObject *self_obj, void *Py_UNUSED(closure))
+{
+    ModuleState *st;
+    SDL_Texture *t = texture_begin(self_obj, &st);
+    if (!t) {
+        return NULL;
+    }
+    SDL_BlendMode mode = SDL_BLENDMODE_NONE;
+    if (texture_end(st, SDL_GetTextureBlendMode(t, &mode)) < 0) {
+        return NULL;
+    }
+    return PyLong_FromUnsignedLong((unsigned long)mode);
+}
+
+static int
+Texture_set_blend_mode(PyObject *self_obj, PyObject *value, void *Py_UNUSED(closure))
+{
+    if (texture_require_value(value, "blend_mode") < 0) {
+        return -1;
+    }
+    unsigned long long mode = PyLong_AsUnsignedLongLong(value);
+    if (PyErr_Occurred()) {
+        return -1;
+    }
+    if (mode > 0xFFFFFFFFULL || mode == SDL_BLENDMODE_INVALID) {
+        PyErr_SetString(PyExc_ValueError, "invalid blend mode");
+        return -1;
+    }
+    ModuleState *st;
+    SDL_Texture *t = texture_begin(self_obj, &st);
+    if (!t) {
+        return -1;
+    }
+    return texture_end(st, SDL_SetTextureBlendMode(t, (SDL_BlendMode)mode));
+}
+
+static PyObject *
+Texture_get_scale_mode(PyObject *self_obj, void *Py_UNUSED(closure))
+{
+    ModuleState *st;
+    SDL_Texture *t = texture_begin(self_obj, &st);
+    if (!t) {
+        return NULL;
+    }
+    SDL_ScaleMode mode = SDL_SCALEMODE_LINEAR;
+    if (texture_end(st, SDL_GetTextureScaleMode(t, &mode)) < 0) {
+        return NULL;
+    }
+    return PyLong_FromLong((long)mode);
+}
+
+static int
+Texture_set_scale_mode(PyObject *self_obj, PyObject *value, void *Py_UNUSED(closure))
+{
+    if (texture_require_value(value, "scale_mode") < 0) {
+        return -1;
+    }
+    long mode = PyLong_AsLong(value);
+    if (mode == -1 && PyErr_Occurred()) {
+        return -1;
+    }
+    if (mode < SDL_SCALEMODE_NEAREST || mode > SDL_SCALEMODE_PIXELART) {
+        PyErr_SetString(PyExc_ValueError, "unknown scale mode");
+        return -1;
+    }
+    ModuleState *st;
+    SDL_Texture *t = texture_begin(self_obj, &st);
+    if (!t) {
+        return -1;
+    }
+    return texture_end(st, SDL_SetTextureScaleMode(t, (SDL_ScaleMode)mode));
+}
+
+static PyObject *
+Texture_get_color_mod(PyObject *self_obj, void *Py_UNUSED(closure))
+{
+    ModuleState *st;
+    SDL_Texture *t = texture_begin(self_obj, &st);
+    if (!t) {
+        return NULL;
+    }
+    Uint8 r = 0, g = 0, b = 0;
+    if (texture_end(st, SDL_GetTextureColorMod(t, &r, &g, &b)) < 0) {
+        return NULL;
+    }
+    return Py_BuildValue("(BBB)", r, g, b);
+}
+
+static int
+Texture_set_color_mod(PyObject *self_obj, PyObject *value, void *Py_UNUSED(closure))
+{
+    SDL_Color color;
+    if (texture_require_value(value, "color_mod") < 0 ||
+        pysdl3_parse_color(value, &color, "color_mod") < 0) {
+        return -1;
+    }
+    ModuleState *st;
+    SDL_Texture *t = texture_begin(self_obj, &st);
+    if (!t) {
+        return -1;
+    }
+    return texture_end(st, SDL_SetTextureColorMod(t, color.r, color.g, color.b));
+}
+
+static PyObject *
+Texture_get_alpha_mod(PyObject *self_obj, void *Py_UNUSED(closure))
+{
+    ModuleState *st;
+    SDL_Texture *t = texture_begin(self_obj, &st);
+    if (!t) {
+        return NULL;
+    }
+    Uint8 alpha = 0;
+    if (texture_end(st, SDL_GetTextureAlphaMod(t, &alpha)) < 0) {
+        return NULL;
+    }
+    return PyLong_FromLong(alpha);
+}
+
+static int
+Texture_set_alpha_mod(PyObject *self_obj, PyObject *value, void *Py_UNUSED(closure))
+{
+    if (texture_require_value(value, "alpha_mod") < 0) {
+        return -1;
+    }
+    long alpha = PyLong_AsLong(value);
+    if (alpha == -1 && PyErr_Occurred()) {
+        return -1;
+    }
+    if (alpha < 0 || alpha > 255) {
+        PyErr_SetString(PyExc_ValueError, "alpha_mod must be in range 0..255");
+        return -1;
+    }
+    ModuleState *st;
+    SDL_Texture *t = texture_begin(self_obj, &st);
+    if (!t) {
+        return -1;
+    }
+    return texture_end(st, SDL_SetTextureAlphaMod(t, (Uint8)alpha));
+}
+
+/* ---- Writing pixels ------------------------------------------------------ */
+
+/* Resolve rect_obj (None: everything) to a non-empty area inside the texture.
+   Returns the bytes per pixel, or -1 with an exception set. The size and format
+   of a texture never change, so the result stays valid after unlocking. */
+static int
+texture_region(PyObject *self_obj, PyObject *rect_obj, bool streaming, SDL_Rect *rect)
+{
+    bool whole = rect_obj == Py_None;
+    if (!whole && pysdl3_parse_rect(rect_obj, rect, "rect") < 0) {
+        return -1;
+    }
+    ModuleState *st;
+    SDL_Texture *t = texture_begin(self_obj, &st);
+    if (!t) {
+        return -1;
+    }
+    int w = t->w, h = t->h;
+    SDL_PixelFormat format = t->format;
+    int access = texture_access(t);
+    if (texture_end(st, access >= 0) < 0) {
+        return -1;
+    }
+    if (streaming && access != SDL_TEXTUREACCESS_STREAMING) {
+        PyErr_SetString(PyExc_ValueError, "lock() needs a TEXTUREACCESS_STREAMING texture");
+        return -1;
+    }
+    if (!surface_format_is_packed(format)) {
+        PyErr_SetString(PyExc_ValueError, "YUV and other FOURCC pixel formats are not supported");
+        return -1;
+    }
+    if (whole) {
+        *rect = (SDL_Rect){0, 0, w, h};
+    } else if (rect->x < 0 || rect->y < 0 || rect->w <= 0 || rect->h <= 0 || rect->w > w ||
+               rect->h > h || rect->x > w - rect->w || rect->y > h - rect->h) {
+        /* SDL would clip the rect but still read the data from its first byte. */
+        PyErr_Format(PyExc_ValueError, "rect must be a non-empty area inside the %dx%d texture", w,
+                     h);
+        return -1;
+    }
+    int bpp = SDL_BYTESPERPIXEL(format);
+    if ((long long)rect->w * bpp > INT_MAX || (long long)rect->w * bpp > PY_SSIZE_T_MAX / rect->h) {
+        PyErr_SetString(PyExc_OverflowError, "texture area too large");
+        return -1;
+    }
+    return bpp;
+}
+
+/* `pixels` holds rect->h rows of `pitch` == rect->w * bytes per pixel bytes. Rows
+   are never padded: the OpenGL renderers only support pitches of whole pixels. */
+static int
+texture_upload(PyObject *self_obj, const SDL_Rect *rect, const void *pixels, int pitch)
+{
+    ModuleState *st;
+    SDL_Texture *t = texture_begin(self_obj, &st);
+    if (!t) {
+        return -1;
+    }
+    return texture_end(st, SDL_UpdateTexture(t, rect, pixels, pitch));
+}
+
+/* Checks that `data` holds exactly the rows of the area; *tight is false when
+   they must be copied together first. */
+static int
+texture_check_data(const Py_buffer *data, const SDL_Rect *rect, int row, PyObject *pitch_obj,
+                   Py_ssize_t *pitch, bool *tight)
+{
+    *pitch = row;
+    *tight = PyBuffer_IsContiguous(data, 'C');
+    if (pitch_obj == Py_None) {
+        if ((data->ndim > 1 && data->shape[0] != rect->h) ||
+            (data->ndim > 2 && data->shape[1] != rect->w) ||
+            data->len != (Py_ssize_t)row * rect->h) {
+            PyErr_Format(PyExc_ValueError,
+                         "data must hold %d rows of %d bytes for a %dx%d area (got %zd bytes in "
+                         "all)",
+                         rect->h, row, rect->w, rect->h, data->len);
+            return -1;
+        }
+        return 0;
+    }
+    *pitch = PyLong_AsSsize_t(pitch_obj);
+    if (*pitch == -1 && PyErr_Occurred()) {
+        return -1;
+    }
+    if (!*tight) {
+        PyErr_SetString(PyExc_ValueError, "pitch needs contiguous data");
+        return -1;
+    }
+    /* The padding of the last row is optional. Divisions, so a huge pitch cannot
+       overflow. */
+    if (*pitch < row || data->len < row ||
+        (rect->h > 1 && *pitch > (data->len - row) / (rect->h - 1)) ||
+        data->len / rect->h > *pitch ||
+        (data->len / rect->h == *pitch && data->len % rect->h != 0)) {
+        PyErr_Format(PyExc_ValueError, "data of %zd bytes does not hold %d rows with pitch %zd",
+                     data->len, rect->h, *pitch);
+        return -1;
+    }
+    *tight = *pitch == row;
+    return 0;
+}
+
+PyDoc_STRVAR(Texture_update_doc,
+             "update(data, rect=None, pitch=None) -> None\n\n"
+             "Copy pixels in the texture's format into the texture or into rect (x, y, w, h).\n"
+             "data is any buffer: bytes, a memoryview, a Surface or an array with any strides,\n"
+             "holding exactly h rows of w pixels. pitch is the length of a row in bytes when\n"
+             "the rows of contiguous data are padded.");
+
+static PyObject *
+Texture_update(PyObject *self_obj, PyObject *args, PyObject *kwds)
+{
+    static char *kwlist[] = {"data", "rect", "pitch", NULL};
+    PyObject *data_obj;
+    PyObject *rect_obj = Py_None;
+    PyObject *pitch_obj = Py_None;
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "O|OO:update", kwlist, &data_obj, &rect_obj,
+                                     &pitch_obj)) {
+        return NULL;
+    }
+    SDL_Rect rect;
+    int bpp = texture_region(self_obj, rect_obj, false, &rect);
+    if (bpp < 0) {
+        return NULL;
+    }
+    Py_buffer data;
+    if (PyObject_GetBuffer(data_obj, &data, PyBUF_FULL_RO) < 0) {
+        return NULL;
+    }
+    int row = rect.w * bpp;
+    Py_ssize_t pitch = 0;
+    bool tight = false;
+    int result = texture_check_data(&data, &rect, row, pitch_obj, &pitch, &tight);
+    if (result == 0 && tight) {
+        result = texture_upload(self_obj, &rect, data.buf, row);
+    } else if (result == 0) {
+        size_t size = (size_t)row * (size_t)rect.h;
+        char *flat = PyMem_Malloc(size);
+        if (!flat) {
+            PyErr_NoMemory();
+            result = -1;
+        } else if (pitch_obj == Py_None) {
+            result = PyBuffer_ToContiguous(flat, &data, data.len, 'C');
+        } else {
+            for (Py_ssize_t y = 0; y < rect.h; y++) {
+                memcpy(flat + (y * row), (const char *)data.buf + (y * pitch), (size_t)row);
+            }
+        }
+        if (result == 0) {
+            result = texture_upload(self_obj, &rect, flat, row);
+        }
+        PyMem_Free(flat);
+    }
+    PyBuffer_Release(&data); /* without the lock: releasing a Surface takes it */
+    if (result < 0) {
+        return NULL;
+    }
+    Py_RETURN_NONE;
+}
+
+/* Result of Texture.lock(). The view is over a bytearray of our own and is copied
+   to the texture on exit. SDL's pointer is never exposed: it dies with the unlock,
+   the texture, the renderer, the window or quit(), and NumPy arrays made from the
+   view can outlive all of them. */
+typedef enum {
+    TEXTURE_LOCK_INVALID, /* not created by lock() */
+    TEXTURE_LOCK_NEW,
+    TEXTURE_LOCK_ENTERED,
+    TEXTURE_LOCK_DONE
+} TextureLockState;
+
+typedef struct {
+    PyObject_HEAD
+    PyObject *texture;
+    PyObject *view;   /* what __enter__ returns */
+    Py_buffer pixels; /* keeps the bytearray from being resized or freed */
+    SDL_Rect rect;
+    int pitch;
+    TextureLockState state; /* guarded by st->lock */
+} TextureLockObject;
+
+static void
+TextureLock_dealloc(PyObject *self_obj)
+{
+    TextureLockObject *self = (TextureLockObject *)self_obj;
+    PyTypeObject *type = Py_TYPE(self_obj);
+    Py_XDECREF(self->view);
+    PyBuffer_Release(&self->pixels);
+    Py_XDECREF(self->texture);
+    type->tp_free(self_obj);
+    Py_DECREF(type);
+}
+
+/* Returns 0 after moving from one state to the other, else -1 with an exception. */
+static int
+texture_lock_advance(TextureLockObject *self, TextureLockState from, TextureLockState to,
+                     const char *errmsg)
+{
+    ModuleState *st = pysdl3_state((PyObject *)self);
+    if (!st) {
+        return -1;
+    }
+    PYSDL3_LOCK(st);
+    bool ok = self->state == from;
+    if (ok) {
+        self->state = to;
+    }
+    PYSDL3_UNLOCK(st);
+    if (!ok) {
+        PyErr_SetString(PyExc_RuntimeError, errmsg);
+        return -1;
+    }
+    return 0;
+}
+
+static PyObject *
+TextureLock_enter(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
+{
+    TextureLockObject *self = (TextureLockObject *)self_obj;
+    if (texture_lock_advance(self, TEXTURE_LOCK_NEW, TEXTURE_LOCK_ENTERED,
+                             "a texture lock can only be entered once") < 0) {
+        return NULL;
+    }
+    return Py_NewRef(self->view);
+}
+
+static PyObject *
+TextureLock_exit(PyObject *self_obj, PyObject *args)
+{
+    TextureLockObject *self = (TextureLockObject *)self_obj;
+    PyObject *exc_type = Py_None, *exc_value = NULL, *traceback = NULL;
+    if (!PyArg_UnpackTuple(args, "__exit__", 0, 3, &exc_type, &exc_value, &traceback) ||
+        texture_lock_advance(self, TEXTURE_LOCK_ENTERED, TEXTURE_LOCK_DONE,
+                             "the texture is not locked") < 0) {
+        return NULL;
+    }
+    /* Later writes would be lost, so make them fail where possible: NumPy arrays and
+       slices keep the memory. self->pixels is still valid. */
+    PyObject *released = PyObject_CallMethod(self->view, "release", NULL);
+    if (released) {
+        Py_DECREF(released);
+    } else if (PyErr_ExceptionMatches(PyExc_BufferError)) {
+        PyErr_Clear();
+    } else {
+        return NULL;
+    }
+    if (exc_type == Py_None &&
+        texture_upload(self->texture, &self->rect, self->pixels.buf, self->pitch) < 0) {
+        return NULL;
+    }
+    Py_RETURN_NONE;
+}
+
+static PyMethodDef TextureLock_methods[] = {
+    {"__enter__", TextureLock_enter, METH_NOARGS, "Return the writable memoryview."},
+    {"__exit__", TextureLock_exit, METH_VARARGS,
+     "Copy the pixels to the texture unless the block raised."},
+    {NULL, NULL, 0, NULL}};
+
+static PyType_Slot TextureLock_slots[] = {
+    {Py_tp_dealloc, TextureLock_dealloc},
+    {Py_tp_methods, TextureLock_methods},
+    {0, NULL},
+};
+
+static PyType_Spec TextureLock_spec = {
+    "sdl3._TextureLock", sizeof(TextureLockObject), 0, Py_TPFLAGS_DEFAULT, TextureLock_slots,
+};
+
+PyDoc_STRVAR(Texture_lock_doc,
+             "lock(rect=None) -> context manager\n\n"
+             "Write the pixels of a TEXTUREACCESS_STREAMING texture, or of rect (x, y, w, h).\n"
+             "The block gets a writable memoryview of shape (h, w, bytes per pixel), or (h, w)\n"
+             "for 1 byte per pixel. It starts zeroed, not with the texture's pixels, and is\n"
+             "copied to the texture when the block ends without an exception.");
+
+static PyObject *
+Texture_lock(PyObject *self_obj, PyObject *args, PyObject *kwds)
+{
+    static char *kwlist[] = {"rect", NULL};
+    PyObject *rect_obj = Py_None;
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "|O:lock", kwlist, &rect_obj)) {
+        return NULL;
+    }
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    SDL_Rect rect;
+    int bpp = texture_region(self_obj, rect_obj, true, &rect);
+    if (bpp < 0) {
+        return NULL;
+    }
+    PyTypeObject *type = (PyTypeObject *)st->t_texture_lock;
+    TextureLockObject *self = (TextureLockObject *)type->tp_alloc(type, 0);
+    if (!self) {
+        return NULL;
+    }
+    self->texture = Py_NewRef(self_obj);
+    self->rect = rect;
+    self->pitch = rect.w * bpp;
+    Py_ssize_t size = (Py_ssize_t)self->pitch * rect.h;
+    PyObject *bytes = PyByteArray_FromStringAndSize(NULL, size);
+    PyObject *flat = NULL;
+    if (bytes) {
+        memset(PyByteArray_AS_STRING(bytes), 0, (size_t)size);
+        if (PyObject_GetBuffer(bytes, &self->pixels, PyBUF_WRITABLE) == 0) {
+            flat = PyMemoryView_FromObject(bytes);
+        }
+    }
+    if (flat) {
+        self->view = bpp == 1
+                         ? PyObject_CallMethod(flat, "cast", "s(ii)", "B", rect.h, rect.w)
+                         : PyObject_CallMethod(flat, "cast", "s(iii)", "B", rect.h, rect.w, bpp);
+    }
+    Py_XDECREF(flat);
+    Py_XDECREF(bytes);
+    if (!self->view) {
+        Py_DECREF(self);
+        return NULL;
+    }
+    self->state = TEXTURE_LOCK_NEW;
+    return (PyObject *)self;
+}
+
 static PyMethodDef Texture_methods[] = {
+    {"update", (PyCFunction)(void (*)(void))Texture_update, METH_VARARGS | METH_KEYWORDS,
+     Texture_update_doc},
+    {"lock", (PyCFunction)(void (*)(void))Texture_lock, METH_VARARGS | METH_KEYWORDS,
+     Texture_lock_doc},
     {"close", Texture_close, METH_NOARGS, Texture_close_doc},
     {"__enter__", Texture_enter, METH_NOARGS, Texture_enter_doc},
     {"__exit__", Texture_exit, METH_VARARGS, Texture_exit_doc},
@@ -1014,6 +1646,18 @@ static PyGetSetDef Texture_getset[] = {
     {"width", Texture_get_width, NULL, Texture_width_doc, NULL},
     {"height", Texture_get_height, NULL, Texture_height_doc, NULL},
     {"size", Texture_get_size, NULL, Texture_size_doc, NULL},
+    {"format", Texture_get_format, NULL, "PIXELFORMAT_* value of the texture (read-only).", NULL},
+    {"access", Texture_get_access, NULL, "TEXTUREACCESS_* value of the texture (read-only).", NULL},
+    {"blend_mode", Texture_get_blend_mode, Texture_set_blend_mode,
+     "Blend mode used when the texture is drawn (see sdl3.blendmode).", NULL},
+    {"scale_mode", Texture_get_scale_mode, Texture_set_scale_mode,
+     "SCALEMODE_* value used when the texture is drawn scaled.", NULL},
+    {"color_mod", Texture_get_color_mod, Texture_set_color_mod,
+     "(r, g, b) from 0 to 255 multiplied into the texture when drawn. Assignment accepts\n"
+     "any color; its alpha is ignored, see alpha_mod.",
+     NULL},
+    {"alpha_mod", Texture_get_alpha_mod, Texture_set_alpha_mod,
+     "Alpha from 0 to 255 multiplied into the texture when drawn.", NULL},
     {NULL, NULL, NULL, NULL, NULL}};
 
 static PyObject *
@@ -1081,6 +1725,10 @@ sdl_surface_module(PyObject *m)
     }
     st->t_texture = pysdl3_type_from_module(m, &Texture_spec);
     if (!st->t_texture) {
+        return -1;
+    }
+    st->t_texture_lock = pysdl3_type_from_module(m, &TextureLock_spec);
+    if (!st->t_texture_lock) {
         return -1;
     }
     return PyModule_AddObjectRef(m, "Texture", st->t_texture);

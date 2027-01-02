@@ -2,6 +2,11 @@
 
 try:
     from . import (
+        TTF_HINTING_LIGHT,
+        TTF_HINTING_LIGHT_SUBPIXEL,
+        TTF_HINTING_MONO,
+        TTF_HINTING_NONE,
+        TTF_HINTING_NORMAL,
         TTF_STYLE_BOLD,
         TTF_STYLE_ITALIC,
         TTF_STYLE_NORMAL,
@@ -16,6 +21,11 @@ except ImportError as exc:  # pragma: no cover - depends on build configuration
     ) from exc
 
 __all__ = [
+    "TTF_HINTING_LIGHT",
+    "TTF_HINTING_LIGHT_SUBPIXEL",
+    "TTF_HINTING_MONO",
+    "TTF_HINTING_NONE",
+    "TTF_HINTING_NORMAL",
     "TTF_STYLE_BOLD",
     "TTF_STYLE_ITALIC",
     "TTF_STYLE_NORMAL",

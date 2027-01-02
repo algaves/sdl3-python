@@ -1,7 +1,7 @@
 Roadmap
 =======
 
-Current version: **2027a0** (branch ``release/v2027a0``).
+Current version: **2027a0**; **2027a1** is in progress (branch ``release/v2027a1``).
 
 This page tracks SDL3 module coverage, C hardening, stubs/documentation
 hygiene, and packaging improvements.
@@ -64,7 +64,7 @@ Completed (``2026a3`` – ``2027a0``)
 * ``v2026a3``: initial Pythonic bindings for SDL3 3.4 subsystems (**#10–#31**),
   Pyodide / WebAssembly support (**#3**), ``PYSDL3_SHARED_SDL`` (**#9**), and
   Android platform/NDK foundation (**#32**, **#35**).
-* ``v2027a0`` (this branch):
+* ``v2027a0``:
 
   * **#38–#42, #44, #46**: expanded ``keyboard``, ``video``, ``events``,
     ``gpu``, ``render``, ``audio`` (``AudioStream`` & capture), and
@@ -73,15 +73,23 @@ Completed (``2026a3`` – ``2027a0``)
     ``PYSDL3_TTF_*`` codec CMake options and ``sdl3.shadercross`` build docs.
   * **#48**: Pythonic ``SDL_error.h`` API (``SdlMemoryError``, ``set_error``,
     ``clear_error``, ``check_error``, ``error_scope``, ``SdlError.from_sdl``).
+  * **#47**: NumPy interoperability through the buffer protocol of ``Surface``.
+
+In progress (``2027a1``, this branch)
+-------------------------------------
+
+* **#50, #51**: native file dialogs and system tray in ``sdl3.ui``.
+* **#52, #53, #56, #62**: pixel formats and palettes, revision and Android
+  helpers, unified geometry and color types, ``Texture`` updates.
+* **#54, #55**: opt-in ``sdl3.sound`` and ``sdl3.gfx``.
+* **#57, #58, #61, #63**: wider ``sdl3.image``, ``sdl3.ttf`` and ``sdl3.net``.
+* **#59, #60**: ``sdl3.input`` and ``sdl3.timer.Clock``.
 
 Planned
 -------
 
 * **Android on-device verification** (**#33**, **#34**): verify Termux source
   builds and Pydroid 3 runtime behavior on physical devices.
-* **NumPy interoperability proposal** (**#47**): optional zero-copy buffer
-  protocol and ``__array_interface__`` support for ``Surface`` and audio/GPU
-  buffers.
 
 New SDL3 3.4 subsystems
 ^^^^^^^^^^^^^^^^^^^^^^^
@@ -92,7 +100,7 @@ All planned SDL3 3.4 subsystems have initial Pythonic bindings in ``v2026a3``:
   ``sdl3.sensor``, ``sdl3.haptic``.
 * **System & utilities**: ``sdl3.timer`` (including ``SDL_time``),
   ``sdl3.system`` (clipboard, hints, log, power, locale, cpuinfo, misc),
-  ``sdl3.ui`` (messagebox, tray/dialog guards), ``sdl3.app`` (``SDL_App*``
+  ``sdl3.ui`` (messagebox, file dialogs, tray), ``sdl3.app`` (``SDL_App*``
   callbacks).
 * **I/O & storage**: ``sdl3.IOStream``, ``sdl3.asyncio``, ``sdl3.properties``,
   ``sdl3.filesystem``, ``sdl3.storage``, ``sdl3.process``.

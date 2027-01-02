@@ -24,22 +24,32 @@ static const char *const sdl3_satellite_names[] = {
 #if PYSDL3_HAS_SHADERCROSS
     "shadercross",
 #endif
+#if PYSDL3_HAS_SOUND
+    "sound",
+#endif
+#if PYSDL3_HAS_GFX
+    "gfx",
+#endif
     NULL};
 
 static const char *const sdl3_backing_names[] = {
 #if PYSDL3_HAS_IMAGE
-    "image_load", "image_load_texture", "image_save_png", "_image_available",
+    "image_load", "image_load_texture", "image_save_png", "_image_available", "image_load_bytes",
+    "image_load_io", "image_load_texture_bytes", "image_load_texture_io", "image_load_animation",
+    "image_save_jpg", "image_save_webp",
 #endif
 #if PYSDL3_HAS_TTF
     "Font", "TTF_STYLE_NORMAL", "TTF_STYLE_BOLD", "TTF_STYLE_ITALIC", "TTF_STYLE_UNDERLINE",
-    "TTF_STYLE_STRIKETHROUGH", "_ttf_available",
+    "TTF_STYLE_STRIKETHROUGH", "TTF_HINTING_NORMAL", "TTF_HINTING_LIGHT", "TTF_HINTING_MONO",
+    "TTF_HINTING_NONE", "TTF_HINTING_LIGHT_SUBPIXEL", "_ttf_available",
 #endif
 #if PYSDL3_HAS_MIXER
     "Mixer", "Audio", "Track", "_mixer_available",
 #endif
 #if PYSDL3_HAS_NET
     "Address", "Server", "Stream", "DatagramSocket", "resolve_hostname", "connect",
-    "_net_available",
+    "_net_available", "net_get_version", "net_get_local_addresses", "net_compare_addresses",
+    "net_simulate_resolution_loss", "net_wait_any",
 #endif
     /* gpu: objects created by a Device, and its constants */
     "GpuGraphicsPipeline", "GpuComputePipeline", "GpuBuffer", "GpuTransferBuffer", "GpuTexture",
@@ -82,8 +92,13 @@ static const char *const sdl3_backing_names[] = {
     "LOG_CATEGORY_INPUT", "LOG_CATEGORY_TEST", "LOG_CATEGORY_CUSTOM", "sys_power_info",
     "POWERSTATE_ERROR", "POWERSTATE_UNKNOWN", "POWERSTATE_ON_BATTERY", "POWERSTATE_NO_BATTERY",
     "POWERSTATE_CHARGING", "POWERSTATE_CHARGED", "sys_locales", "sys_cpu_info", "sys_open_url",
-    "ui_message_box", "ui_tray_supported", "MESSAGEBOX_ERROR", "MESSAGEBOX_WARNING",
-    "MESSAGEBOX_INFORMATION", "MESSAGEBOX_BUTTONS_LEFT_TO_RIGHT",
+    "sys_get_android_sdk_version", "sys_get_android_internal_storage_path",
+    "sys_get_android_external_storage_path", "sys_get_android_external_storage_state",
+    "sys_get_android_cache_path", "sys_send_android_back_button", "sys_get_android_jni_env",
+    "sys_get_android_activity", "ui_message_box", "ui_show_dialog", "ui_poll_dialogs",
+    "ui_tray_supported", "NativeTray", "DIALOG_OPEN_FILE", "DIALOG_SAVE_FILE", "DIALOG_OPEN_FOLDER",
+    "TRAYENTRY_BUTTON", "TRAYENTRY_CHECKBOX", "TRAYENTRY_SUBMENU", "MESSAGEBOX_ERROR",
+    "MESSAGEBOX_WARNING", "MESSAGEBOX_INFORMATION", "MESSAGEBOX_BUTTONS_LEFT_TO_RIGHT",
     "MESSAGEBOX_BUTTONS_RIGHT_TO_LEFT",
     /* Wave 3: properties, filesystem, storage, process */
     "NativeProperties", "NativeStorage", "NativeProcess", "fs_base_path", "fs_pref_path",
@@ -120,6 +135,14 @@ static const char *const sdl3_backing_names[] = {
     "compile_dxbc_from_spirv", "compile_dxil_from_spirv", "transpile_msl_from_spirv",
     "reflect_graphics_spirv", "SHADERCROSS_SHADERSTAGE_VERTEX", "SHADERCROSS_SHADERSTAGE_FRAGMENT",
     "SHADERCROSS_SHADERSTAGE_COMPUTE", "_shadercross_available",
+#endif
+#if PYSDL3_HAS_SOUND
+    "SoundSample", "sound_get_decoders",
+#endif
+#if PYSDL3_HAS_GFX
+    "gfx_aa_line", "gfx_arc", "gfx_bezier", "gfx_circle", "gfx_ellipse", "gfx_filled_circle",
+    "gfx_filled_ellipse", "gfx_pie", "gfx_polygon", "gfx_rotozoom", "gfx_rounded_rect",
+    "gfx_shrink", "gfx_thick_line", "gfx_zoom", "_gfx_available",
 #endif
     NULL};
 
@@ -181,8 +204,8 @@ sdl3_set_all(PyObject *m)
     return 0;
 }
 
-static const char *const sdl3_public_submodules[] = {"image", "ttf",         "mixer",   "net",
-                                                     "gpu",   "shadercross", "asyncio", NULL};
+static const char *const sdl3_public_submodules[] = {
+    "image", "ttf", "mixer", "net", "gpu", "shadercross", "sound", "gfx", "asyncio", "input", NULL};
 
 static PyObject *
 sdl3_getattr(PyObject *module, PyObject *name)
@@ -236,6 +259,13 @@ sdl3_exec(PyObject *m)
     if (!st->SdlError) {
         return -1;
     }
+#if PYSDL3_HAS_SOUND
+    st->sound_lock = PyThread_allocate_lock();
+    if (!st->sound_lock) {
+        PyErr_NoMemory();
+        return -1;
+    }
+#endif
     if (PyModule_AddObjectRef(m, "SdlError", st->SdlError) < 0) {
         return -1;
     }
@@ -254,12 +284,15 @@ sdl3_exec(PyObject *m)
         sdl_joystick_module(m) < 0 || sdl_keyboard_module(m) < 0 || sdl_keycodes_module(m) < 0 ||
         sdl_surface_module(m) < 0 || sdl_image_module(m) < 0 || sdl_ttf_module(m) < 0 ||
         sdl_mixer_module(m) < 0 || sdl_net_module(m) < 0 || sdl_gpu_module(m) < 0 ||
-        sdl_shadercross_module(m) < 0 || sdl_iostream_module(m) < 0 || sdl_asyncio_module(m) < 0 ||
-        sdl_sensor_module(m) < 0 || sdl_app_module(m) < 0 || sdl_mouse_module(m) < 0 ||
-        sdl_touch_module(m) < 0 || sdl_haptic_module(m) < 0 || sdl_timer_module(m) < 0 ||
-        sdl_system_module(m) < 0 || sdl_ui_module(m) < 0 || sdl_io_extra_module(m) < 0 ||
-        sdl_media_gfx_module(m) < 0 || sdl_lowlevel_module(m) < 0 ||
-        PyModule_AddFunctions(m, sdl3_methods) < 0) {
+        sdl_shadercross_module(m) < 0 || sdl_sound_module(m) < 0 || sdl_gfx_module(m) < 0 ||
+        sdl_iostream_module(m) < 0 || sdl_asyncio_module(m) < 0 || sdl_sensor_module(m) < 0 ||
+        sdl_app_module(m) < 0 || sdl_mouse_module(m) < 0 || sdl_touch_module(m) < 0 ||
+        sdl_haptic_module(m) < 0 || sdl_timer_module(m) < 0 || sdl_system_module(m) < 0 ||
+        sdl_ui_module(m) < 0 || sdl_io_extra_module(m) < 0 || sdl_media_gfx_module(m) < 0 ||
+        sdl_lowlevel_module(m) < 0 || PyModule_AddFunctions(m, sdl3_methods) < 0) {
+        return -1;
+    }
+    if (sdl_pixels_module(m) < 0) {
         return -1;
     }
     if (sdl3_import_satellites(m) < 0 || sdl3_set_all(m) < 0) {
@@ -292,6 +325,9 @@ sdl3_clear(PyObject *m)
     Py_CLEAR(st->t_surface);
     Py_CLEAR(st->t_surface_bytes);
     Py_CLEAR(st->t_texture);
+    Py_CLEAR(st->t_texture_lock);
+    Py_CLEAR(st->t_palette);
+    Py_CLEAR(st->t_pixel_format_details);
     Py_CLEAR(st->t_font);
     Py_CLEAR(st->t_mixer);
     Py_CLEAR(st->t_mix_audio);
@@ -304,6 +340,7 @@ sdl3_clear(PyObject *m)
     for (int i = 0; i < PYSDL3_GPU_TYPE_COUNT; i++) {
         Py_CLEAR(st->t_gpu_types[i]);
     }
+    Py_CLEAR(st->t_sound_sample);
     Py_CLEAR(st->t_iostream);
     Py_CLEAR(st->t_asyncio_queue);
     Py_CLEAR(st->t_asyncio);
@@ -311,6 +348,8 @@ sdl3_clear(PyObject *m)
     Py_CLEAR(st->t_cursor);
     Py_CLEAR(st->t_storage);
     Py_CLEAR(st->t_process);
+    Py_CLEAR(st->t_tray);
+    pysdl3_ui_clear(st);
     return 0;
 }
 
@@ -320,6 +359,11 @@ sdl3_free(void *m)
     ModuleState *st = (ModuleState *)PyModule_GetState((PyObject *)m);
     if (st) {
         pysdl3_events_free(st);
+        pysdl3_ui_free(st);
+    }
+    if (st && st->sound_lock) {
+        PyThread_free_lock(st->sound_lock);
+        st->sound_lock = NULL;
     }
     if (st && st->lock) {
         PyThread_free_lock(st->lock);
@@ -344,6 +388,7 @@ static struct PyModuleDef sdl3_module = {
         "SDL error.\n"
         "    error_scope(): context manager isolating the SDL error of a block.\n"
         "    get_platform(): return the platform name.\n"
+        "    get_revision(): return the SDL revision string.\n"
         "    pump_events() / poll_event() / poll_events() / wait_event(timeout_ms): process "
         "events;\n"
         "    poll_events() returns an iterator that drains the queue, one Event per "

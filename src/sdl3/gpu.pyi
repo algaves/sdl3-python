@@ -7,6 +7,7 @@ from typing import Any, Iterable, NamedTuple
 from typing_extensions import Buffer as _Buffer
 
 from . import Window
+from .rect import FColorLike as _FColorLike
 
 GPU_SHADERFORMAT_SPIRV: int
 GPU_SHADERFORMAT_DXBC: int
@@ -310,7 +311,7 @@ class DepthStencilState(NamedTuple):
 
 class ColorTargetInfo(NamedTuple):
     texture: Texture
-    clear_color: tuple[float, float, float, float] = ...
+    clear_color: _FColorLike = ...
     load_op: int = ...
     store_op: int = ...
     mip_level: int = ...

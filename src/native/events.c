@@ -227,6 +227,9 @@ enum {
     F_PEN_Y,
     F_PEN_VALUE,
     F_ERASER,
+    F_XREL,
+    F_YREL,
+    F_REPEAT,
     F_COUNT
 };
 
@@ -275,6 +278,9 @@ static const EventField event_fields[F_COUNT] = {
     [F_PEN_Y] = {"pen_y", KIND_FLOAT},
     [F_PEN_VALUE] = {"pen_value", KIND_FLOAT},
     [F_ERASER] = {"eraser", KIND_BOOL},
+    [F_XREL] = {"xrel", KIND_FLOAT},
+    [F_YREL] = {"yrel", KIND_FLOAT},
+    [F_REPEAT] = {"repeat", KIND_BOOL},
 };
 
 /* Where each field lives in the SDL_Event union, per range of event types. */
@@ -376,6 +382,9 @@ static const EventFieldSlot event_slots[] = {
     SLOT(PEN_Y, PEN_AXIS, PEN_AXIS, FLOAT, paxis.y),
     SLOT(PEN_VALUE, PEN_AXIS, PEN_AXIS, FLOAT, paxis.value),
     SLOT(ERASER, PEN_DOWN, PEN_UP, BOOL, ptouch.eraser),
+    SLOT(XREL, MOUSE_MOTION, MOUSE_MOTION, FLOAT, motion.xrel),
+    SLOT(YREL, MOUSE_MOTION, MOUSE_MOTION, FLOAT, motion.yrel),
+    SLOT(REPEAT, KEY_DOWN, KEY_UP, BOOL, key.repeat),
 };
 
 #undef SLOT
@@ -546,6 +555,9 @@ static PyGetSetDef event_getset[] = {
     FIELD_GETSET(PEN_Y, "pen_y", "Pen Y coordinate relative to the window, or 0.0."),
     FIELD_GETSET(PEN_VALUE, "pen_value", "New value of a pen axis, or 0.0."),
     FIELD_GETSET(ERASER, "eraser", "True if the eraser end of the pen was used."),
+    FIELD_GETSET(XREL, "xrel", "Relative mouse motion along X, or 0.0."),
+    FIELD_GETSET(YREL, "yrel", "Relative mouse motion along Y, or 0.0."),
+    FIELD_GETSET(REPEAT, "repeat", "True for a key repeat, otherwise False."),
     {NULL, NULL, NULL, NULL, NULL}};
 
 #undef FIELD_GETSET
@@ -1341,7 +1353,18 @@ pysdl3_events_app_end(ModuleState *st)
     Py_XDECREF(released[1]);
 }
 
-void
+/* Run the callbacks of file dialogs and tray entries (ui_system.c). Not inside a
+   filter or watcher, whose exceptions are not reported to a caller. */
+static int
+events_dispatch_ui(ModuleState *st)
+{
+    PYSDL3_LOCK(st);
+    bool nested = in_callback(st->events, false);
+    PYSDL3_UNLOCK(st);
+    return nested ? 0 : pysdl3_ui_dispatch(st);
+}
+
+int
 pysdl3_events_app_iterate(ModuleState *st)
 {
     /* The batch of events is over. */
@@ -1349,6 +1372,7 @@ pysdl3_events_app_iterate(ModuleState *st)
     st->events->app_stale = false;
     PYSDL3_UNLOCK(st);
     events_dispatch(st, 0);
+    return events_dispatch_ui(st);
 }
 
 PyObject *
@@ -1429,6 +1453,10 @@ events_poll(ModuleState *st)
         SDL_Event ev;
         bool got;
         Uint32 seq = 0;
+        /* May raise, so not while an event is already out of the queue. */
+        if (events_dispatch_ui(st) < 0) {
+            return NULL;
+        }
         PYSDL3_LOCK(st);
         bool nested = in_callback(h, false);
         bool in_app = in_callback(h, true);
@@ -1454,6 +1482,9 @@ events_poll(ModuleState *st)
         PYSDL3_UNLOCK(st);
         if (!got) {
             events_dispatch(st, 0);
+            if (events_dispatch_ui(st) < 0) { /* results that arrived while pumping */
+                return NULL;
+            }
             Py_RETURN_NONE;
         }
         PyObject *event = event_from_owned(st, &ev);
@@ -1498,6 +1529,17 @@ static PyType_Spec EventIterator_spec = {
     "sdl3._EventIterator", sizeof(EventIteratorObject), 0, Py_TPFLAGS_DEFAULT, EventIterator_slots,
 };
 
+void
+pysdl3_events_pump(ModuleState *st)
+{
+    PYSDL3_LOCK(st);
+    if (!in_callback(st->events, true)) { /* see events_poll() */
+        SDL_PumpEvents();
+    }
+    PYSDL3_UNLOCK(st);
+    events_dispatch(st, 0);
+}
+
 static PyObject *
 sdl_py_pump_events(PyObject *self, PyObject *Py_UNUSED(ignored))
 {
@@ -1505,12 +1547,10 @@ sdl_py_pump_events(PyObject *self, PyObject *Py_UNUSED(ignored))
     if (!st) {
         return NULL;
     }
-    PYSDL3_LOCK(st);
-    if (!in_callback(st->events, true)) { /* see events_poll() */
-        SDL_PumpEvents();
+    pysdl3_events_pump(st);
+    if (events_dispatch_ui(st) < 0) {
+        return NULL;
     }
-    PYSDL3_UNLOCK(st);
-    events_dispatch(st, 0);
     Py_RETURN_NONE;
 }
 

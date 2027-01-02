@@ -39,6 +39,13 @@ from . import (
     sys_clipboard_has_text,
     sys_clipboard_set_text,
     sys_cpu_info,
+    sys_get_android_activity,
+    sys_get_android_cache_path,
+    sys_get_android_external_storage_path,
+    sys_get_android_external_storage_state,
+    sys_get_android_internal_storage_path,
+    sys_get_android_jni_env,
+    sys_get_android_sdk_version,
     sys_get_hint,
     sys_get_log_priority,
     sys_locales,
@@ -47,6 +54,7 @@ from . import (
     sys_power_info,
     sys_reset_hint,
     sys_reset_log_priorities,
+    sys_send_android_back_button,
     sys_set_hint,
     sys_set_log_priority,
 )
@@ -221,6 +229,57 @@ def open_url(url: str) -> None:
     sys_open_url(url)
 
 
+def get_android_sdk_version() -> int:
+    """Return the Android API level. Raises NotImplementedError off Android."""
+    return sys_get_android_sdk_version()
+
+
+def get_android_internal_storage_path() -> str:
+    """Return the app-private internal storage path. Raises NotImplementedError off Android."""
+    return sys_get_android_internal_storage_path()
+
+
+def get_android_external_storage_path() -> str:
+    """Return the app's external files path. Raises NotImplementedError off Android."""
+    return sys_get_android_external_storage_path()
+
+
+def get_android_external_storage_state() -> int:
+    """Return the external storage bitmask: 1 readable, 2 writable, 0 unavailable.
+
+    Raises NotImplementedError off Android.
+    """
+    return sys_get_android_external_storage_state()
+
+
+def get_android_cache_path() -> str:
+    """Return the app's cache path. Raises NotImplementedError off Android."""
+    return sys_get_android_cache_path()
+
+
+def send_android_back_button() -> None:
+    """Trigger the Android back button behaviour. Raises NotImplementedError off Android."""
+    sys_send_android_back_button()
+
+
+def get_android_jni_env() -> int:
+    """Return the JNIEnv pointer of the calling thread as an int.
+
+    The pointer is only valid on the thread that obtained it. Raises NotImplementedError
+    off Android.
+    """
+    return sys_get_android_jni_env()
+
+
+def get_android_activity() -> int:
+    """Return the Activity object as an int holding a JNI global reference.
+
+    The caller owns the reference and must release it with ``DeleteGlobalRef`` through
+    JNI, or it leaks. Raises NotImplementedError off Android.
+    """
+    return sys_get_android_activity()
+
+
 __all__: list[str] = [
     "CpuInfo",
     "HintPriority",
@@ -234,6 +293,13 @@ __all__: list[str] = [
     "clipboard_has_text",
     "clipboard_set_text",
     "cpu_info",
+    "get_android_activity",
+    "get_android_cache_path",
+    "get_android_external_storage_path",
+    "get_android_external_storage_state",
+    "get_android_internal_storage_path",
+    "get_android_jni_env",
+    "get_android_sdk_version",
     "get_hint",
     "get_log_priority",
     "locales",
@@ -242,6 +308,7 @@ __all__: list[str] = [
     "power_info",
     "reset_hint",
     "reset_log_priorities",
+    "send_android_back_button",
     "set_hint",
     "set_log_priority",
 ]

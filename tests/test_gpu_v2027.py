@@ -24,6 +24,7 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 
 import sdl3
 from sdl3 import app, gpu, system
+from sdl3.rect import Color, FColor
 
 RGBA = gpu.GPU_TEXTUREFORMAT_R8G8B8A8_UNORM
 COLOR = gpu.GPU_TEXTUREUSAGE_COLOR_TARGET
@@ -376,6 +377,24 @@ def test_sample_texture_with_mipmaps(device: gpu.Device) -> None:
             rp.bind_fragment_samplers(0, [(source, sampler)])
             rp.draw_primitives(3)
     assert _read_texture(device, target) == b"\0\0\xff\xff" * 64
+
+
+def test_clear_color_forms(device: gpu.Device) -> None:
+    target = _target(device)
+    for color in (
+        Color(255, 128, 0),
+        FColor(1.0, 128 / 255, 0.0),
+        (1.0, 128 / 255, 0.0),
+        [1.0, 128 / 255, 0.0, 1.0],
+        {"r": 1.0, "g": 128 / 255, "b": 0.0},
+    ):
+        with device.acquire_command_buffer() as cmd:
+            cmd.begin_render_pass([gpu.ColorTargetInfo(target, color)]).end()
+        assert _read_texture(device, target) == b"\xff\x80\x00\xff" * 64
+    with device.acquire_command_buffer() as cmd:
+        for bad in ((1.0, 0.0), {"r": 1.0}, Color(300, 0, 0)):
+            with pytest.raises(ValueError, match="color"):
+                cmd.begin_render_pass([gpu.ColorTargetInfo(target, bad)])
 
 
 def test_depth_and_multisample_resolve(device: gpu.Device) -> None:

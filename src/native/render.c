@@ -214,6 +214,18 @@ parse_color_values(long ir, long ig, long ib, long ia, Uint8 *r, Uint8 *g, Uint8
 static int
 parse_color(PyObject *args, PyObject *kwds, Uint8 *r, Uint8 *g, Uint8 *b, Uint8 *a)
 {
+    PyObject *single = NULL;
+    if (pysdl3_single_arg(args, kwds, "color", &single)) {
+        SDL_Color color;
+        if (pysdl3_parse_color(single, &color, "color") < 0) {
+            return -1;
+        }
+        *r = color.r;
+        *g = color.g;
+        *b = color.b;
+        *a = color.a;
+        return 0;
+    }
     static char *kwlist[] = {"r", "g", "b", "a", NULL};
     long ir, ig, ib, ia = 255;
     if (!PyArg_ParseTupleAndKeywords(args, kwds, "lll|l", kwlist, &ir, &ig, &ib, &ia)) {
@@ -222,36 +234,9 @@ parse_color(PyObject *args, PyObject *kwds, Uint8 *r, Uint8 *g, Uint8 *b, Uint8 
     return parse_color_values(ir, ig, ib, ia, r, g, b, a);
 }
 
-/* Accepts (r, g, b) or (r, g, b, a) sequences for the draw_color setter. */
-static int
-parse_color_sequence(PyObject *obj, Uint8 *r, Uint8 *g, Uint8 *b, Uint8 *a)
-{
-    PyObject *seq = PySequence_Fast(obj, "draw_color must be a sequence of 3 or 4 ints");
-    if (!seq) {
-        return -1;
-    }
-    Py_ssize_t size = PySequence_Fast_GET_SIZE(seq);
-    if (size != 3 && size != 4) {
-        Py_DECREF(seq);
-        PyErr_SetString(PyExc_ValueError, "draw_color must have 3 or 4 components");
-        return -1;
-    }
-    long comps[4];
-    for (Py_ssize_t i = 0; i < size; i++) {
-        long v = PyLong_AsLong(PySequence_Fast_GET_ITEM(seq, i));
-        if (v == -1 && PyErr_Occurred()) {
-            Py_DECREF(seq);
-            return -1;
-        }
-        comps[i] = v;
-    }
-    Py_DECREF(seq);
-    return parse_color_values(comps[0], comps[1], comps[2], size == 4 ? comps[3] : 255, r, g, b, a);
-}
-
 PyDoc_STRVAR(Renderer_draw_color_doc,
-             "Draw color as an (r, g, b, a) tuple. Assignment accepts a 3- or 4-component\n"
-             "sequence (each component 0..255; alpha defaults to 255).");
+             "Draw color as an (r, g, b, a) tuple. Assignment accepts a Color, an FColor or\n"
+             "3 or 4 components from 0 to 255 as a sequence or dict; alpha defaults to 255.");
 
 static PyObject *
 Renderer_get_draw_color(PyObject *self_obj, void *Py_UNUSED(closure))
@@ -281,7 +266,7 @@ Renderer_get_draw_color(PyObject *self_obj, void *Py_UNUSED(closure))
     if (!ok) {
         return pysdl3_raise(st, errbuf);
     }
-    return Py_BuildValue("(BBBB)", r, g, b, a);
+    return pysdl3_build_color(r, g, b, a);
 }
 
 static int
@@ -295,8 +280,8 @@ Renderer_set_draw_color_property(PyObject *self_obj, PyObject *value, void *Py_U
     if (!st) {
         return -1;
     }
-    Uint8 r, g, b, a;
-    if (parse_color_sequence(value, &r, &g, &b, &a) < 0) {
+    SDL_Color color;
+    if (pysdl3_parse_color(value, &color, "draw_color") < 0) {
         return -1;
     }
     bool ok = true;
@@ -307,7 +292,7 @@ Renderer_set_draw_color_property(PyObject *self_obj, PyObject *value, void *Py_U
     SDL_ClearError();
     SDL_Renderer *ren = renderer_state((RendererObject *)self_obj, st, &errmsg, &to_unref);
     if (ren) {
-        ok = SDL_SetRenderDrawColor(ren, r, g, b, a);
+        ok = SDL_SetRenderDrawColor(ren, color.r, color.g, color.b, color.a);
         if (!ok) {
             pysdl3_capture_error(errbuf, sizeof errbuf);
         }
@@ -326,7 +311,7 @@ Renderer_set_draw_color_property(PyObject *self_obj, PyObject *value, void *Py_U
 }
 
 PyDoc_STRVAR(Renderer_clear_doc,
-             "clear(r=None, g=None, b=None, a=255) -> None\n\n"
+             "clear(r=None, g=None, b=None, a=255) -> None\nclear(color) -> None\n\n"
              "Clear the current rendering target. With no arguments the current draw\n"
              "color is used; with color arguments the draw color is set first.");
 
@@ -409,6 +394,10 @@ Renderer_present(PyObject *self_obj, PyObject *Py_UNUSED(ignored))
 static int
 parse_frect(PyObject *args, PyObject *kwds, SDL_FRect *rect)
 {
+    PyObject *single = NULL;
+    if (pysdl3_single_arg(args, kwds, "rect", &single)) {
+        return pysdl3_parse_frect(single, rect, "rect");
+    }
     static char *kwlist[] = {"x", "y", "w", "h", NULL};
     return PyArg_ParseTupleAndKeywords(args, kwds, "ffff", kwlist, &rect->x, &rect->y, &rect->w,
                                        &rect->h)
@@ -416,7 +405,8 @@ parse_frect(PyObject *args, PyObject *kwds, SDL_FRect *rect)
                : -1;
 }
 
-PyDoc_STRVAR(Renderer_fill_rect_doc, "fill_rect(x: float, y: float, w: float, h: float) -> None\n\n"
+PyDoc_STRVAR(Renderer_fill_rect_doc, "fill_rect(x: float, y: float, w: float, h: float) -> None\n"
+                                     "fill_rect(rect) -> None\n\n"
                                      "Fill a rectangle on the current rendering target.");
 
 static PyObject *
@@ -452,7 +442,8 @@ Renderer_fill_rect(PyObject *self_obj, PyObject *args, PyObject *kwds)
     return pysdl3_check_result(st, ok, errbuf);
 }
 
-PyDoc_STRVAR(Renderer_draw_rect_doc, "draw_rect(x: float, y: float, w: float, h: float) -> None\n\n"
+PyDoc_STRVAR(Renderer_draw_rect_doc, "draw_rect(x: float, y: float, w: float, h: float) -> None\n"
+                                     "draw_rect(rect) -> None\n\n"
                                      "Draw an outlined rectangle on the current rendering target.");
 
 static PyObject *
@@ -562,37 +553,6 @@ parse_optional_float(PyObject *obj, double default_value, double *out)
     return PyErr_Occurred() ? -1 : 0;
 }
 
-static int
-parse_src_rect(PyObject *obj, SDL_FRect *dst)
-{
-    if (!obj || obj == Py_None) {
-        return 0;
-    }
-    PyObject *seq = PySequence_Fast(obj, "src must be a sequence of 4 numbers");
-    if (!seq) {
-        return -1;
-    }
-    if (PySequence_Fast_GET_SIZE(seq) != 4) {
-        Py_DECREF(seq);
-        PyErr_SetString(PyExc_ValueError, "src must have 4 values (x, y, w, h)");
-        return -1;
-    }
-    double vals[4];
-    for (int i = 0; i < 4; i++) {
-        vals[i] = PyFloat_AsDouble(PySequence_Fast_GET_ITEM(seq, i));
-        if (vals[i] == -1.0 && PyErr_Occurred()) {
-            Py_DECREF(seq);
-            return -1;
-        }
-    }
-    Py_DECREF(seq);
-    dst->x = (float)vals[0];
-    dst->y = (float)vals[1];
-    dst->w = (float)vals[2];
-    dst->h = (float)vals[3];
-    return 0;
-}
-
 PyDoc_STRVAR(Renderer_draw_texture_doc,
              "draw_texture(texture, x=0.0, y=0.0, w=None, h=None, src=None) -> None\n\n"
              "Draw a texture at (x, y). By default the whole texture is drawn at its\n"
@@ -620,7 +580,7 @@ Renderer_draw_texture(PyObject *self_obj, PyObject *args, PyObject *kwds)
     }
     SDL_FRect src = {0.0f, 0.0f, 0.0f, 0.0f};
     bool has_src = src_obj && src_obj != Py_None;
-    if (parse_src_rect(src_obj, &src) < 0) {
+    if (has_src && pysdl3_parse_frect(src_obj, &src, "src") < 0) {
         return NULL;
     }
     bool ok = true;
@@ -760,30 +720,26 @@ snapshot(PyObject *obj, Py_ssize_t min, Py_ssize_t max, const char *what)
     return tup;
 }
 
-/* Parses min..max finite numbers; entries past the sequence length keep their value. */
 static int
-parse_floats(PyObject *obj, float *out, Py_ssize_t min, Py_ssize_t max, const char *what)
+require_finite(const float *values, int count, const char *what)
 {
-    PyObject *tup = snapshot(obj, min, max, what);
-    if (!tup) {
+    for (int i = 0; i < count; i++) {
+        if (SDL_isnanf(values[i]) || SDL_isinff(values[i])) {
+            PyErr_Format(PyExc_ValueError, "%s values must be finite", what);
+            return -1;
+        }
+    }
+    return 0;
+}
+
+static int
+parse_finite_point(PyObject *obj, SDL_FPoint *out, const char *what)
+{
+    if (pysdl3_parse_fpoint(obj, out, what) < 0) {
         return -1;
     }
-    int result = 0;
-    for (Py_ssize_t i = 0; i < PyTuple_GET_SIZE(tup); i++) {
-        double v = PyFloat_AsDouble(PyTuple_GET_ITEM(tup, i));
-        if (v == -1.0 && PyErr_Occurred()) {
-            result = -1;
-            break;
-        }
-        out[i] = (float)v;
-        if (SDL_isnanf(out[i]) || SDL_isinff(out[i])) {
-            PyErr_Format(PyExc_ValueError, "%s values must be finite", what);
-            result = -1;
-            break;
-        }
-    }
-    Py_DECREF(tup);
-    return result;
+    const float values[] = {out->x, out->y};
+    return require_finite(values, 2, what);
 }
 
 static int
@@ -833,7 +789,7 @@ Renderer_set_blend_mode(PyObject *self_obj, PyObject *value, void *Py_UNUSED(clo
     return renderer_end(st, SDL_SetRenderDrawBlendMode(ren, (SDL_BlendMode)mode));
 }
 
-/* Shared by clip_rect and viewport: None, or an int (x, y, w, h). */
+/* Shared by clip_rect and viewport: None, or an integer rectangle. */
 static int
 set_rect(PyObject *self_obj, PyObject *value, const char *name,
          bool (*apply)(SDL_Renderer *, const SDL_Rect *))
@@ -844,13 +800,7 @@ set_rect(PyObject *self_obj, PyObject *value, const char *name,
     SDL_Rect rect = {0, 0, 0, 0};
     bool has_rect = value != Py_None;
     if (has_rect) {
-        PyObject *tup = snapshot(value, 4, 4, name);
-        if (!tup) {
-            return -1;
-        }
-        int parsed = PyArg_ParseTuple(tup, "iiii", &rect.x, &rect.y, &rect.w, &rect.h);
-        Py_DECREF(tup);
-        if (!parsed) {
+        if (pysdl3_parse_rect(value, &rect, name) < 0) {
             return -1;
         }
         if (rect.w < 0 || rect.h < 0) {
@@ -883,7 +833,7 @@ get_rect(PyObject *self_obj, bool (*is_set)(SDL_Renderer *),
     if (!set) {
         Py_RETURN_NONE;
     }
-    return Py_BuildValue("(iiii)", rect.x, rect.y, rect.w, rect.h);
+    return pysdl3_build_rect(&rect);
 }
 
 static PyObject *
@@ -922,17 +872,17 @@ Renderer_get_scale(PyObject *self_obj, void *Py_UNUSED(closure))
     if (renderer_end(st, SDL_GetRenderScale(ren, &x, &y)) < 0) {
         return NULL;
     }
-    return Py_BuildValue("(ff)", x, y);
+    return pysdl3_build_fpoint(x, y);
 }
 
 static int
 Renderer_set_scale(PyObject *self_obj, PyObject *value, void *Py_UNUSED(closure))
 {
-    float scale[2] = {1.0f, 1.0f};
-    if (require_value(value, "scale") < 0 || parse_floats(value, scale, 2, 2, "scale") < 0) {
+    SDL_FPoint scale;
+    if (require_value(value, "scale") < 0 || parse_finite_point(value, &scale, "scale") < 0) {
         return -1;
     }
-    if (scale[0] <= 0.0f || scale[1] <= 0.0f) {
+    if (scale.x <= 0.0f || scale.y <= 0.0f) {
         PyErr_SetString(PyExc_ValueError, "scale values must be > 0");
         return -1;
     }
@@ -941,7 +891,7 @@ Renderer_set_scale(PyObject *self_obj, PyObject *value, void *Py_UNUSED(closure)
     if (!ren) {
         return -1;
     }
-    return renderer_end(st, SDL_SetRenderScale(ren, scale[0], scale[1]));
+    return renderer_end(st, SDL_SetRenderScale(ren, scale.x, scale.y));
 }
 
 static PyObject *
@@ -1145,14 +1095,53 @@ Renderer_create_texture(PyObject *self_obj, PyObject *args, PyObject *kwds)
     return (PyObject *)wrapped;
 }
 
-PyDoc_STRVAR(Renderer_draw_point_doc, "draw_point(x: float, y: float) -> None\n\nDraw a point.");
+PyDoc_STRVAR(Renderer_draw_texture_rotated_doc,
+             "draw_texture_rotated(texture, x=0.0, y=0.0, w=None, h=None, src=None, angle=0.0,\n"
+             "                     center=None, flip=FLIP_NONE) -> None\n\n"
+             "Draw a texture like draw_texture(), flipped and then rotated clockwise by angle\n"
+             "degrees around center, a point relative to (x, y) that defaults to the middle of\n"
+             "the destination. flip is a FLIP_* value.");
 
 static PyObject *
-Renderer_draw_point(PyObject *self_obj, PyObject *args, PyObject *kwds)
+Renderer_draw_texture_rotated(PyObject *self_obj, PyObject *args, PyObject *kwds)
 {
-    static char *kwlist[] = {"x", "y", NULL};
-    float x, y;
-    if (!PyArg_ParseTupleAndKeywords(args, kwds, "ff:draw_point", kwlist, &x, &y)) {
+    static char *kwlist[] = {"texture", "x", "y", "w", "h", "src", "angle", "center", "flip", NULL};
+    PyObject *tex_obj;
+    SDL_FRect dst = {0.0f, 0.0f, 0.0f, 0.0f};
+    double angle = 0.0;
+    int flip = SDL_FLIP_NONE;
+    PyObject *w_obj = Py_None, *h_obj = Py_None, *src_obj = Py_None, *center_obj = Py_None;
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "O|ffOOOdOi:draw_texture_rotated", kwlist,
+                                     &tex_obj, &dst.x, &dst.y, &w_obj, &h_obj, &src_obj, &angle,
+                                     &center_obj, &flip)) {
+        return NULL;
+    }
+    double w = 0.0, h = 0.0;
+    SDL_FRect src = {0.0f, 0.0f, 0.0f, 0.0f};
+    SDL_FPoint center = {0.0f, 0.0f};
+    bool has_w = w_obj != Py_None, has_h = h_obj != Py_None;
+    bool has_src = src_obj != Py_None, has_center = center_obj != Py_None;
+    if (parse_optional_float(w_obj, 0.0, &w) < 0 || parse_optional_float(h_obj, 0.0, &h) < 0 ||
+        (has_src && pysdl3_parse_frect(src_obj, &src, "src") < 0) ||
+        (has_center && parse_finite_point(center_obj, &center, "center") < 0)) {
+        return NULL;
+    }
+    dst.w = (float)w;
+    dst.h = (float)h;
+    const float values[] = {dst.x, dst.y, dst.w, dst.h, src.x, src.y, src.w, src.h};
+    if (require_finite(values, 8, "position and size") < 0) {
+        return NULL;
+    }
+    if (dst.w < 0.0f || dst.h < 0.0f) {
+        PyErr_SetString(PyExc_ValueError, "w and h must be >= 0; use flip to mirror");
+        return NULL;
+    }
+    if (SDL_isnan(angle) || SDL_isinf(angle)) {
+        PyErr_SetString(PyExc_ValueError, "angle must be finite");
+        return NULL;
+    }
+    if (flip < SDL_FLIP_NONE || flip > SDL_FLIP_HORIZONTAL_AND_VERTICAL) {
+        PyErr_SetString(PyExc_ValueError, "unknown flip mode");
         return NULL;
     }
     ModuleState *st;
@@ -1160,18 +1149,75 @@ Renderer_draw_point(PyObject *self_obj, PyObject *args, PyObject *kwds)
     if (!ren) {
         return NULL;
     }
-    return renderer_end_none(st, SDL_RenderPoint(ren, x, y));
+    const char *errmsg = NULL;
+    PyObject *exc = NULL;
+    SDL_Texture *tex = own_texture(st, self_obj, tex_obj, &errmsg, &exc);
+    if (!tex) {
+        PYSDL3_UNLOCK(st);
+        PyErr_SetString(exc, errmsg);
+        return NULL;
+    }
+    if (!has_w) {
+        dst.w = has_src ? src.w : (float)tex->w;
+    }
+    if (!has_h) {
+        dst.h = has_src ? src.h : (float)tex->h;
+    }
+    /* SDL converts angle / 360 to int, which a large angle would overflow. */
+    return renderer_end_none(
+        st, SDL_RenderTextureRotated(ren, tex, has_src ? &src : NULL, &dst, SDL_fmod(angle, 360.0),
+                                     has_center ? &center : NULL, (SDL_FlipMode)flip));
+}
+
+PyDoc_STRVAR(Renderer_draw_point_doc, "draw_point(x: float, y: float) -> None\n"
+                                      "draw_point(point) -> None\n\nDraw a point.");
+
+static PyObject *
+Renderer_draw_point(PyObject *self_obj, PyObject *args, PyObject *kwds)
+{
+    static char *kwlist[] = {"x", "y", NULL};
+    SDL_FPoint p;
+    PyObject *single = NULL;
+    if (pysdl3_single_arg(args, kwds, "point", &single)) {
+        if (pysdl3_parse_fpoint(single, &p, "point") < 0) {
+            return NULL;
+        }
+    } else if (!PyArg_ParseTupleAndKeywords(args, kwds, "ff:draw_point", kwlist, &p.x, &p.y)) {
+        return NULL;
+    }
+    ModuleState *st;
+    SDL_Renderer *ren = renderer_begin(self_obj, &st);
+    if (!ren) {
+        return NULL;
+    }
+    return renderer_end_none(st, SDL_RenderPoint(ren, p.x, p.y));
 }
 
 PyDoc_STRVAR(Renderer_draw_line_doc,
-             "draw_line(x1: float, y1: float, x2: float, y2: float) -> None\n\nDraw a line.");
+             "draw_line(x1: float, y1: float, x2: float, y2: float) -> None\n"
+             "draw_line(start, end) -> None\n\nDraw a line between two points.");
 
 static PyObject *
 Renderer_draw_line(PyObject *self_obj, PyObject *args, PyObject *kwds)
 {
     static char *kwlist[] = {"x1", "y1", "x2", "y2", NULL};
     float x1, y1, x2, y2;
-    if (!PyArg_ParseTupleAndKeywords(args, kwds, "ffff:draw_line", kwlist, &x1, &y1, &x2, &y2)) {
+    if (PyTuple_GET_SIZE(args) + (kwds ? PyDict_GET_SIZE(kwds) : 0) == 2) {
+        static char *points_kwlist[] = {"start", "end", NULL};
+        PyObject *start_obj, *end_obj;
+        SDL_FPoint start, end;
+        if (!PyArg_ParseTupleAndKeywords(args, kwds, "OO:draw_line", points_kwlist, &start_obj,
+                                         &end_obj) ||
+            pysdl3_parse_fpoint(start_obj, &start, "start") < 0 ||
+            pysdl3_parse_fpoint(end_obj, &end, "end") < 0) {
+            return NULL;
+        }
+        x1 = start.x;
+        y1 = start.y;
+        x2 = end.x;
+        y2 = end.y;
+    } else if (!PyArg_ParseTupleAndKeywords(args, kwds, "ffff:draw_line", kwlist, &x1, &y1, &x2,
+                                            &y2)) {
         return NULL;
     }
     ModuleState *st;
@@ -1204,12 +1250,9 @@ draw_point_list(PyObject *self_obj, PyObject *obj,
     PyObject *result = NULL;
     Py_ssize_t i = 0;
     for (; i < count; i++) {
-        float xy[2] = {0.0f, 0.0f};
-        if (parse_floats(PyTuple_GET_ITEM(tup, i), xy, 2, 2, "point") < 0) {
+        if (parse_finite_point(PyTuple_GET_ITEM(tup, i), &points[i], "point") < 0) {
             break;
         }
-        points[i].x = xy[0];
-        points[i].y = xy[1];
     }
     Py_DECREF(tup);
     if (i == count) {
@@ -1243,33 +1286,31 @@ Renderer_draw_lines(PyObject *self_obj, PyObject *obj)
     return draw_point_list(self_obj, obj, SDL_RenderLines);
 }
 
-/* vertex = ((x, y), (r, g, b[, a])[, (u, v)]) */
+/* vertex = ((x, y), (r, g, b[, a])[, (u, v)]), a dict or a Vertex; a tex_coord of
+   None counts as missing. */
 static int
 parse_vertex(PyObject *obj, SDL_Vertex *out, bool textured)
 {
-    PyObject *tup = snapshot(obj, textured ? 3 : 2, 3, "vertex");
+    static const char *const names[] = {"position", "color", "tex_coord"};
+    PyObject *tup = pysdl3_parse_fields(obj, names, 2, 3, "vertex");
     if (!tup) {
         return -1;
     }
-    float xy[2] = {0.0f, 0.0f};
-    float rgba[4] = {0.0f, 0.0f, 0.0f, 1.0f};
-    float uv[2] = {0.0f, 0.0f};
-    int result = 0;
-    if (parse_floats(PyTuple_GET_ITEM(tup, 0), xy, 2, 2, "vertex position") < 0 ||
-        parse_floats(PyTuple_GET_ITEM(tup, 1), rgba, 3, 4, "vertex color") < 0 ||
-        (PyTuple_GET_SIZE(tup) == 3 &&
-         parse_floats(PyTuple_GET_ITEM(tup, 2), uv, 2, 2, "vertex tex_coord") < 0)) {
-        result = -1;
+    PyObject *uv = PyTuple_GET_SIZE(tup) == 3 ? PyTuple_GET_ITEM(tup, 2) : Py_None;
+    out->tex_coord.x = 0.0f;
+    out->tex_coord.y = 0.0f;
+    int result = -1;
+    if (uv == Py_None && textured) {
+        PyErr_SetString(PyExc_ValueError, "vertex needs a tex_coord to draw with a texture");
+    } else if (parse_finite_point(PyTuple_GET_ITEM(tup, 0), &out->position, "vertex position") ==
+                   0 &&
+               pysdl3_parse_fcolor(PyTuple_GET_ITEM(tup, 1), &out->color, "vertex color") == 0 &&
+               (uv == Py_None ||
+                parse_finite_point(uv, &out->tex_coord, "vertex tex_coord") == 0)) {
+        const float rgba[] = {out->color.r, out->color.g, out->color.b, out->color.a};
+        result = require_finite(rgba, 4, "vertex color");
     }
     Py_DECREF(tup);
-    out->position.x = xy[0];
-    out->position.y = xy[1];
-    out->color.r = rgba[0];
-    out->color.g = rgba[1];
-    out->color.b = rgba[2];
-    out->color.a = rgba[3];
-    out->tex_coord.x = uv[0];
-    out->tex_coord.y = uv[1];
     return result;
 }
 
@@ -1341,10 +1382,11 @@ parse_indices(PyObject *obj, int num_vertices, int *count)
 
 PyDoc_STRVAR(Renderer_draw_geometry_doc,
              "draw_geometry(vertices, indices=None, texture=None) -> None\n\n"
-             "Draw triangles. Each vertex is ((x, y), (r, g, b[, a])[, (u, v)]) with color\n"
-             "components as floats (1.0 is full intensity) and normalized texture\n"
-             "coordinates, which are required when texture is given. Without indices,\n"
-             "every three vertices form a triangle.");
+             "Draw triangles. Each vertex is a Vertex, a dict with its fields, or\n"
+             "((x, y), (r, g, b[, a])[, (u, v)]), with color components as floats (1.0\n"
+             "is full intensity; a Color is converted) and normalized texture coordinates,\n"
+             "which are required when texture is given. Without indices, every three\n"
+             "vertices form a triangle.");
 
 static PyObject *
 Renderer_draw_geometry(PyObject *self_obj, PyObject *args, PyObject *kwds)
@@ -1474,6 +1516,8 @@ static PyMethodDef Renderer_methods[] = {
      METH_VARARGS | METH_KEYWORDS, Renderer_create_texture_from_surface_doc},
     {"draw_texture", (PyCFunction)(void (*)(void))Renderer_draw_texture,
      METH_VARARGS | METH_KEYWORDS, Renderer_draw_texture_doc},
+    {"draw_texture_rotated", (PyCFunction)(void (*)(void))Renderer_draw_texture_rotated,
+     METH_VARARGS | METH_KEYWORDS, Renderer_draw_texture_rotated_doc},
     {"create_texture", (PyCFunction)(void (*)(void))Renderer_create_texture,
      METH_VARARGS | METH_KEYWORDS, Renderer_create_texture_doc},
     {"draw_point", (PyCFunction)(void (*)(void))Renderer_draw_point, METH_VARARGS | METH_KEYWORDS,
@@ -1587,6 +1631,13 @@ sdl_render_module(PyObject *m)
         {"TEXTUREACCESS_STATIC", (long)SDL_TEXTUREACCESS_STATIC},
         {"TEXTUREACCESS_STREAMING", (long)SDL_TEXTUREACCESS_STREAMING},
         {"TEXTUREACCESS_TARGET", (long)SDL_TEXTUREACCESS_TARGET},
+        {"SCALEMODE_NEAREST", (long)SDL_SCALEMODE_NEAREST},
+        {"SCALEMODE_LINEAR", (long)SDL_SCALEMODE_LINEAR},
+        {"SCALEMODE_PIXELART", (long)SDL_SCALEMODE_PIXELART},
+        {"FLIP_NONE", (long)SDL_FLIP_NONE},
+        {"FLIP_HORIZONTAL", (long)SDL_FLIP_HORIZONTAL},
+        {"FLIP_VERTICAL", (long)SDL_FLIP_VERTICAL},
+        {"FLIP_HORIZONTAL_AND_VERTICAL", (long)SDL_FLIP_HORIZONTAL_AND_VERTICAL},
         {"LOGICAL_PRESENTATION_DISABLED", (long)SDL_LOGICAL_PRESENTATION_DISABLED},
         {"LOGICAL_PRESENTATION_STRETCH", (long)SDL_LOGICAL_PRESENTATION_STRETCH},
         {"LOGICAL_PRESENTATION_LETTERBOX", (long)SDL_LOGICAL_PRESENTATION_LETTERBOX},

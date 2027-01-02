@@ -23,6 +23,12 @@
 #ifndef PYSDL3_HAS_SHADERCROSS
 #define PYSDL3_HAS_SHADERCROSS 0
 #endif
+#ifndef PYSDL3_HAS_SOUND
+#define PYSDL3_HAS_SOUND 0
+#endif
+#ifndef PYSDL3_HAS_GFX
+#define PYSDL3_HAS_GFX 0
+#endif
 #if PYSDL3_HAS_IMAGE
 #include <SDL3_image/SDL_image.h>
 #endif
@@ -37,6 +43,9 @@
 #endif
 #if PYSDL3_HAS_SHADERCROSS
 #include <SDL3_shadercross/SDL_shadercross.h>
+#endif
+#if PYSDL3_HAS_SOUND
+#include <SDL3_sound/SDL_sound.h>
 #endif
 
 /*
@@ -81,7 +90,11 @@ typedef struct {
     PyObject *t_surface;
     PyObject *t_surface_bytes;
     PyObject *t_texture;
+    PyObject *t_texture_lock;
+    PyObject *t_palette;
+    PyObject *t_pixel_format_details;
     PyObject *t_font;
+    struct FontObject *fonts; /* open fonts, closed by quit() (ttf.c) */
     PyObject *t_mixer;
     PyObject *t_mix_audio;
     PyObject *t_mix_track;
@@ -99,10 +112,19 @@ typedef struct {
     PyObject *t_cursor;
     PyObject *t_storage;
     PyObject *t_process;
+    PyObject *t_tray;
+    struct UiHooks *ui; /* file dialog results, tray clicks and open trays (ui_system.c) */
     int mixer_initialized;
     int net_initialized;
     int ttf_initialized;
     int shadercross_initialized;
+    /* sdl3.sound. sound_lock serializes every Sound_* call, so decoding never
+       holds `lock`. Order: sound_lock, then lock; wait for it only without the
+       GIL (see sound.c). */
+    PyThread_type_lock sound_lock;
+    SDL_AtomicInt sound_waiters;
+    PyObject *t_sound_sample;
+    int sound_initialized;
 } ModuleState;
 
 /* Critical-section discipline (required for Py_MOD_GIL_NOT_USED):
@@ -130,6 +152,30 @@ typedef struct {
 #define PYSDL3_UNLOCK(st) PyThread_release_lock((st)->lock)
 #endif
 
+/* Acquire st->sound_lock, counting waiters so that a long decode can yield to
+   them. Call WITHOUT the GIL and without st->lock. */
+static inline void
+pysdl3_sound_lock(ModuleState *st)
+{
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+    (void)st;
+#else
+    SDL_AddAtomicInt(&st->sound_waiters, 1);
+    PyThread_acquire_lock(st->sound_lock, WAIT_LOCK);
+    SDL_AddAtomicInt(&st->sound_waiters, -1);
+#endif
+}
+
+static inline void
+pysdl3_sound_unlock(ModuleState *st)
+{
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+    (void)st;
+#else
+    PyThread_release_lock(st->sound_lock);
+#endif
+}
+
 /* Module state accessors; return NULL with an exception set on failure. */
 ModuleState *pysdl3_state_from_module(PyObject *module);
 ModuleState *pysdl3_state(PyObject *self); /* instance -> owning module state */
@@ -153,6 +199,48 @@ PyObject *pysdl3_raise(ModuleState *st, const char *msg);
 
 /* After unlocking: return None if ok, else raise the captured error. */
 PyObject *pysdl3_check_result(ModuleState *st, bool ok, const char *errbuf);
+
+/* Geometry and color arguments (see sdl3.rect). Each parser accepts a sequence
+   or iterable, a dict, or an object with the matching attributes (x, y, w, h /
+   r, g, b and optionally a). They return 0, or -1 with an exception set and the
+   output undefined: TypeError for a wrong type, ValueError for a wrong number of
+   items, missing or unknown keys and out-of-range colors, OverflowError for
+   integers that do not fit. `what` names the argument in messages. They run
+   Python code: call them WITHOUT the lock.
+
+   Points and rects reject floats in integer slots instead of truncating them;
+   colors leave it to PyLong_AsLong(), which truncates before Python 3.10. Float slots do not
+   check for NaN or infinity; use SDL_isnanf()/SDL_isinff() where it matters.
+   Negative sizes are the caller's business too. */
+int pysdl3_parse_point(PyObject *obj, SDL_Point *out, const char *what);
+int pysdl3_parse_fpoint(PyObject *obj, SDL_FPoint *out, const char *what);
+int pysdl3_parse_rect(PyObject *obj, SDL_Rect *out, const char *what);
+int pysdl3_parse_frect(PyObject *obj, SDL_FRect *out, const char *what);
+
+/* Same for colors; alpha defaults to opaque. Plain values use the slot's own
+   scale (0..255 for SDL_Color, 1.0 = full for SDL_FColor). Typed colors are
+   converted: a Color (or the ColorTuple returned by draw_color) is divided by
+   255 for SDL_FColor, an FColor must be within 0..1 and is multiplied by 255
+   for SDL_Color. */
+int pysdl3_parse_color(PyObject *obj, SDL_Color *out, const char *what);
+int pysdl3_parse_fcolor(PyObject *obj, SDL_FColor *out, const char *what);
+
+/* Building block of the parsers above: a new tuple with the min..max values of
+   obj, in the order of `names` (max entries). Dicts and attribute objects may
+   omit the names after the first `min`. NULL with an exception set on failure. */
+PyObject *pysdl3_parse_fields(PyObject *obj, const char *const *names, Py_ssize_t min,
+                              Py_ssize_t max, const char *what);
+
+/* True when a call passes one value alone, positionally or as keyword `name`:
+   fill_rect(rect) next to fill_rect(x, y, w, h). *out is borrowed. */
+bool pysdl3_single_arg(PyObject *args, PyObject *kwds, const char *name, PyObject **out);
+
+/* New sdl3.rect.*Tuple objects: tuple subclasses equal to plain tuples. Call
+   WITHOUT the lock. */
+PyObject *pysdl3_build_point(int x, int y);
+PyObject *pysdl3_build_fpoint(float x, float y);
+PyObject *pysdl3_build_rect(const SDL_Rect *rect);
+PyObject *pysdl3_build_color(Uint8 r, Uint8 g, Uint8 b, Uint8 a);
 
 /* Shared window struct: render.c reaches the owning window's lifetime state. */
 typedef struct {
@@ -179,11 +267,34 @@ typedef struct {
     unsigned long gen;
 } TextureObject;
 
+/* The Surface.palette property (pixels.c). */
+PyObject *pysdl3_surface_get_palette(PyObject *self, void *closure);
+int pysdl3_surface_set_palette(PyObject *self, PyObject *value, void *closure);
+
 /* Must be called with st->lock held; validate objects and return native
    pointers or set *errmsg to a static message. */
 SDL_Surface *pysdl3_surface_ptr(ModuleState *st, PyObject *obj, const char **errmsg);
 SDL_Texture *pysdl3_texture_ptr(ModuleState *st, PyObject *obj, const char **errmsg);
 SDL_Renderer *pysdl3_renderer_valid(ModuleState *st, PyObject *obj);
+
+/* Borrow the SDL stream of an open sdl3.IOStream (iostream.c). Must be called
+   with st->lock held; on failure returns NULL with *errmsg set: raise TypeError
+   if obj is not an st->t_iostream instance, else ValueError (closed stream).
+
+   The pointer is valid only until the lock is released. close() takes the lock
+   to detach the stream and frees it afterwards, together with the buffer behind
+   from_bytes(); a reference to obj prevents deallocation but NOT close(). So:
+   - finish every SDL call on the stream before PYSDL3_UNLOCK, and keep the GIL
+     (no Py_BEGIN_ALLOW_THREADS) or never retake it with the lock held, because
+     other threads wait for the lock while holding the GIL;
+   - never let SDL keep the stream (TTF_OpenFontIO, streaming decoders, ...).
+     Copy the remaining data first, e.g. SDL_LoadFile_IO(io, &size, false), and
+     open SDL_IOFromConstMem() over that copy, which the borrower owns;
+   - never close it: pass closeio=false.
+   IOStream.read()/write()/seek() use the stream after releasing the lock, so a
+   caller sharing one stream between threads must synchronize them itself.
+   Streams do not depend on SDL_Init() and survive quit(): no generation check. */
+SDL_IOStream *pysdl3_iostream_ptr(ModuleState *st, PyObject *obj, const char **errmsg);
 
 /* Allocate wrapper objects and take ownership of the SDL handle (caller must
    hold no lock; wrapper starts with the module's current generation). */
@@ -210,6 +321,9 @@ void pysdl3_quit_all(ModuleState *st);
 void pysdl3_gpu_window_closing(ModuleState *st, SDL_Window *window);
 void pysdl3_gpu_quit(ModuleState *st);
 
+/* ttf.c: close every open font, with the lock held, before TTF_Quit(). */
+void pysdl3_ttf_quit(ModuleState *st);
+
 PyObject *pysdl3_event_from_sdl(ModuleState *st, const SDL_Event *ev);
 
 /* Event filter/watcher lifetime (events.c). before_quit/after_quit surround any
@@ -223,9 +337,25 @@ void pysdl3_events_before_quit(ModuleState *st);
 void pysdl3_events_after_quit(ModuleState *st, PyObject *released[2]);
 void pysdl3_events_app_begin(ModuleState *st);
 void pysdl3_events_app_end(ModuleState *st);
-void pysdl3_events_app_iterate(ModuleState *st);
+/* Returns -1 with an exception set if a dialog failed (see pysdl3_ui_dispatch). */
+int pysdl3_events_app_iterate(ModuleState *st);
 /* Calls callback(Event) unless the event filter rejects the event (None). */
 PyObject *pysdl3_events_app_call(ModuleState *st, PyObject *callback, const SDL_Event *ev);
+
+/* pump_events() without running dialog and tray callbacks. Call without the lock. */
+void pysdl3_events_pump(ModuleState *st);
+
+/* File dialogs and system trays (ui_system.c). dispatch runs the callbacks of
+   finished dialogs and clicked entries; call it without the lock. It returns -1
+   with an exception set if a dialog failed or a callback raised SystemExit or the
+   like. quit destroys every tray with the lock held, before SDL_Quit(); pass its
+   result to release after unlocking. */
+struct TrayNode;
+int pysdl3_ui_dispatch(ModuleState *st);
+struct TrayNode *pysdl3_ui_quit(ModuleState *st);
+void pysdl3_ui_release(struct TrayNode *nodes);
+void pysdl3_ui_clear(ModuleState *st);
+void pysdl3_ui_free(ModuleState *st);
 
 /* Per-subsystem registration functions; each stores heap types in the state. */
 int sdl_init_module(PyObject *m);
@@ -238,12 +368,15 @@ int sdl_joystick_module(PyObject *m);
 int sdl_keyboard_module(PyObject *m);
 int sdl_keycodes_module(PyObject *m);
 int sdl_surface_module(PyObject *m);
+int sdl_pixels_module(PyObject *m);
 int sdl_image_module(PyObject *m);
 int sdl_ttf_module(PyObject *m);
 int sdl_mixer_module(PyObject *m);
 int sdl_net_module(PyObject *m);
 int sdl_gpu_module(PyObject *m);
 int sdl_shadercross_module(PyObject *m);
+int sdl_sound_module(PyObject *m);
+int sdl_gfx_module(PyObject *m);
 int sdl_iostream_module(PyObject *m);
 int sdl_asyncio_module(PyObject *m);
 int sdl_sensor_module(PyObject *m);

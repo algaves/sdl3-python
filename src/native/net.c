@@ -45,6 +45,52 @@ ensure_net_init_locked(ModuleState *st, char *errbuf, size_t errbuf_size)
     return 0;
 }
 
+/* ---- Waiting --------------------------------------------------------- */
+
+/* The waits behind wait_any() and wait_drained() never block inside SDL_net:
+   its wait functions pump the sockets' write queues and read them again after
+   poll(), which would race with send() and close() from other threads. Instead
+   each pass revalidates and polls without blocking under the module lock, then
+   sleeps with neither the lock nor the GIL held. */
+static Uint64
+net_deadline(int timeout_ms)
+{
+    return timeout_ms < 0 ? 0 : SDL_GetTicks() + (Uint64)timeout_ms;
+}
+
+static bool
+net_expired(int timeout_ms, Uint64 deadline)
+{
+    return timeout_ms >= 0 && SDL_GetTicks() >= deadline;
+}
+
+/* Call without the lock. Returns -1 if a signal handler raised. */
+static int
+net_wait_pause(void)
+{
+    if (PyErr_CheckSignals() < 0) {
+        return -1;
+    }
+    Py_BEGIN_ALLOW_THREADS;
+    SDL_Delay(1);
+    Py_END_ALLOW_THREADS;
+    return 0;
+}
+
+static int
+net_parse_percent(PyObject *args, PyObject *kwds, const char *format, int *percent)
+{
+    static char *kwlist[] = {"percent", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, format, kwlist, percent)) {
+        return -1;
+    }
+    if (*percent < 0 || *percent > 100) {
+        PyErr_SetString(PyExc_ValueError, "percent must be in range 0..100");
+        return -1;
+    }
+    return 0;
+}
+
 /* ---- Address --------------------------------------------------------- */
 
 static void
@@ -437,6 +483,115 @@ Stream_recv(PyObject *self_obj, PyObject *args, PyObject *kwds)
     return result;
 }
 
+PyDoc_STRVAR(Stream_pending_writes_doc,
+             "Number of bytes queued by send() and not yet given to the system (read-only).\n"
+             "Reading it also tries to send them.");
+
+static PyObject *
+Stream_get_pending_writes(PyObject *self_obj, void *Py_UNUSED(closure))
+{
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    int pending = 0;
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    const char *errmsg = NULL;
+    PYSDL3_LOCK(st);
+    NET_StreamSocket *sock = net_stream_ptr(st, self_obj, &errmsg);
+    if (sock) {
+        SDL_ClearError();
+        pending = NET_GetStreamSocketPendingWrites(sock);
+        if (pending < 0) {
+            pysdl3_capture_error(errbuf, sizeof errbuf);
+        }
+    }
+    PYSDL3_UNLOCK(st);
+    if (errmsg) {
+        PyErr_SetString(PyExc_ValueError, errmsg);
+        return NULL;
+    }
+    if (pending < 0) {
+        return pysdl3_raise(st, errbuf);
+    }
+    return PyLong_FromLong(pending);
+}
+
+PyDoc_STRVAR(Stream_wait_drained_doc,
+             "wait_drained(timeout_ms: int = -1) -> bool\n\n"
+             "Wait until every queued byte has been given to the system. Returns False on\n"
+             "timeout. Other threads keep running.");
+
+static PyObject *
+Stream_wait_drained(PyObject *self_obj, PyObject *args, PyObject *kwds)
+{
+    ModuleState *st = pysdl3_state(self_obj);
+    if (!st) {
+        return NULL;
+    }
+    static char *kwlist[] = {"timeout_ms", NULL};
+    int timeout_ms = -1;
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "|i:wait_drained", kwlist, &timeout_ms)) {
+        return NULL;
+    }
+    const Uint64 deadline = net_deadline(timeout_ms);
+    for (;;) {
+        int pending = 0;
+        char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+        const char *errmsg = NULL;
+        PYSDL3_LOCK(st);
+        NET_StreamSocket *sock = net_stream_ptr(st, self_obj, &errmsg);
+        if (sock) {
+            SDL_ClearError();
+            pending = NET_GetStreamSocketPendingWrites(sock);
+            if (pending < 0) {
+                pysdl3_capture_error(errbuf, sizeof errbuf);
+            }
+        }
+        PYSDL3_UNLOCK(st);
+        if (errmsg) {
+            PyErr_SetString(PyExc_ValueError, errmsg);
+            return NULL;
+        }
+        if (pending < 0) {
+            return pysdl3_raise(st, errbuf);
+        }
+        if (pending == 0 || net_expired(timeout_ms, deadline)) {
+            return PyBool_FromLong(pending == 0);
+        }
+        if (net_wait_pause() < 0) {
+            return NULL;
+        }
+    }
+}
+
+PyDoc_STRVAR(Stream_simulate_packet_loss_doc,
+             "simulate_packet_loss(percent: int) -> None\n\n"
+             "Testing aid: delay this stream's traffic at random, as a lossy link would.\n"
+             "percent is 0..100; 0 turns it off.");
+
+static PyObject *
+Stream_simulate_packet_loss(PyObject *self_obj, PyObject *args, PyObject *kwds)
+{
+    ModuleState *st = pysdl3_state(self_obj);
+    int percent = 0;
+    if (!st || net_parse_percent(args, kwds, "i:simulate_packet_loss", &percent) < 0) {
+        return NULL;
+    }
+    const char *errmsg = NULL;
+    PYSDL3_LOCK(st);
+    NET_StreamSocket *sock = net_stream_ptr(st, self_obj, &errmsg);
+    if (sock) {
+        NET_SimulateStreamPacketLoss(sock, percent);
+    }
+    PYSDL3_UNLOCK(st);
+    if (errmsg) {
+        PyErr_SetString(PyExc_ValueError, errmsg);
+        return NULL;
+    }
+    Py_RETURN_NONE;
+}
+
 PyDoc_STRVAR(Stream_address_doc, "Remote IP address string (read-only).");
 
 static PyObject *
@@ -519,6 +674,10 @@ static PyMethodDef NetStream_methods[] = {
      Stream_send_doc},
     {"recv", (PyCFunction)(void (*)(void))Stream_recv, METH_VARARGS | METH_KEYWORDS,
      Stream_recv_doc},
+    {"wait_drained", (PyCFunction)(void (*)(void))Stream_wait_drained, METH_VARARGS | METH_KEYWORDS,
+     Stream_wait_drained_doc},
+    {"simulate_packet_loss", (PyCFunction)(void (*)(void))Stream_simulate_packet_loss,
+     METH_VARARGS | METH_KEYWORDS, Stream_simulate_packet_loss_doc},
     {"close", Stream_close, METH_NOARGS, Stream_close_doc},
     {"__enter__", Stream_enter, METH_NOARGS, Stream_enter_doc},
     {"__exit__", Stream_exit, METH_VARARGS, Stream_exit_doc},
@@ -526,6 +685,7 @@ static PyMethodDef NetStream_methods[] = {
 
 static PyGetSetDef NetStream_getset[] = {
     {"address", Stream_get_address, NULL, Stream_address_doc, NULL},
+    {"pending_writes", Stream_get_pending_writes, NULL, Stream_pending_writes_doc, NULL},
     {NULL, NULL, NULL, NULL, NULL}};
 
 static PyObject *
@@ -1115,6 +1275,33 @@ DatagramSocket_receive(PyObject *self_obj, PyObject *args, PyObject *kwds)
     return datagram_receive_impl(self_obj, st, max_bytes, timeout_ms);
 }
 
+PyDoc_STRVAR(DatagramSocket_simulate_packet_loss_doc,
+             "simulate_packet_loss(percent: int) -> None\n\n"
+             "Testing aid: drop this socket's incoming and outgoing packets at random.\n"
+             "percent is 0..100; 0 turns it off.");
+
+static PyObject *
+DatagramSocket_simulate_packet_loss(PyObject *self_obj, PyObject *args, PyObject *kwds)
+{
+    ModuleState *st = pysdl3_state(self_obj);
+    int percent = 0;
+    if (!st || net_parse_percent(args, kwds, "i:simulate_packet_loss", &percent) < 0) {
+        return NULL;
+    }
+    const char *errmsg = NULL;
+    PYSDL3_LOCK(st);
+    NET_DatagramSocket *sock = net_datagram_ptr(st, self_obj, &errmsg);
+    if (sock) {
+        NET_SimulateDatagramPacketLoss(sock, percent);
+    }
+    PYSDL3_UNLOCK(st);
+    if (errmsg) {
+        PyErr_SetString(PyExc_ValueError, errmsg);
+        return NULL;
+    }
+    Py_RETURN_NONE;
+}
+
 PyDoc_STRVAR(DatagramSocket_close_doc, "close() -> None\n\nDestroy the datagram socket.");
 
 static PyObject *
@@ -1168,6 +1355,8 @@ static PyMethodDef NetDatagram_methods[] = {
      DatagramSocket_recv_doc},
     {"receive", (PyCFunction)(void (*)(void))DatagramSocket_receive, METH_VARARGS | METH_KEYWORDS,
      DatagramSocket_receive_doc},
+    {"simulate_packet_loss", (PyCFunction)(void (*)(void))DatagramSocket_simulate_packet_loss,
+     METH_VARARGS | METH_KEYWORDS, DatagramSocket_simulate_packet_loss_doc},
     {"close", DatagramSocket_close, METH_NOARGS, DatagramSocket_close_doc},
     {"__enter__", DatagramSocket_enter, METH_NOARGS, DatagramSocket_enter_doc},
     {"__exit__", DatagramSocket_exit, METH_VARARGS, DatagramSocket_exit_doc},
@@ -1370,6 +1559,256 @@ net_connect(PyObject *module, PyObject *args, PyObject *kwds)
     return result;
 }
 
+PyDoc_STRVAR(net_get_version_doc, "get_version() -> tuple[int, int, int]\n\n"
+                                  "Version of the SDL3_net library in use.");
+
+static PyObject *
+net_get_version(PyObject *Py_UNUSED(module), PyObject *Py_UNUSED(ignored))
+{
+    const int v = NET_Version();
+    return Py_BuildValue("(iii)", SDL_VERSIONNUM_MAJOR(v), SDL_VERSIONNUM_MINOR(v),
+                         SDL_VERSIONNUM_MICRO(v));
+}
+
+PyDoc_STRVAR(net_get_local_addresses_doc,
+             "get_local_addresses() -> list[Address]\n\n"
+             "Addresses of this machine's network interfaces; may include loopback.");
+
+static PyObject *
+net_get_local_addresses(PyObject *module, PyObject *Py_UNUSED(ignored))
+{
+    ModuleState *st = pysdl3_state_from_module(module);
+    if (!st) {
+        return NULL;
+    }
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    NET_Address **addresses = NULL;
+    int count = 0;
+    PYSDL3_LOCK(st);
+    if (ensure_net_init_locked(st, errbuf, sizeof errbuf) == 0) {
+        SDL_ClearError();
+        addresses = NET_GetLocalAddresses(&count);
+        if (!addresses) {
+            pysdl3_capture_error(errbuf, sizeof errbuf);
+        }
+    }
+    const unsigned long gen = st->generation;
+    PYSDL3_UNLOCK(st);
+    if (!addresses) {
+        return pysdl3_raise(st, errbuf);
+    }
+    PyTypeObject *type = (PyTypeObject *)st->t_net_address;
+    PyObject *list = PyList_New(count);
+    for (int i = 0; list && i < count; i++) {
+        PyObject *item = type->tp_alloc(type, 0);
+        if (!item) {
+            Py_CLEAR(list);
+            break;
+        }
+        PyList_SET_ITEM(list, i, item);
+    }
+    PYSDL3_LOCK(st);
+    /* If quit() ran meanwhile, the new objects simply count as closed. */
+    if (list && gen == st->generation) {
+        for (int i = 0; i < count; i++) {
+            NetAddressObject *a = (NetAddressObject *)PyList_GET_ITEM(list, i);
+            a->addr = NET_RefAddress(addresses[i]);
+            a->gen = gen;
+        }
+    }
+    NET_FreeLocalAddresses(addresses);
+    PYSDL3_UNLOCK(st);
+    return list;
+}
+
+PyDoc_STRVAR(net_compare_addresses_doc,
+             "compare_addresses(a: Address, b: Address) -> int\n\n"
+             "Order two addresses: -1, 0 or 1. Usable with functools.cmp_to_key().");
+
+static PyObject *
+net_compare_addresses(PyObject *module, PyObject *args, PyObject *kwds)
+{
+    ModuleState *st = pysdl3_state_from_module(module);
+    if (!st) {
+        return NULL;
+    }
+    static char *kwlist[] = {"a", "b", NULL};
+    PyObject *a_obj;
+    PyObject *b_obj;
+    PyTypeObject *type = (PyTypeObject *)st->t_net_address;
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "O!O!:compare_addresses", kwlist, type, &a_obj,
+                                     type, &b_obj)) {
+        return NULL;
+    }
+    int order = 0;
+    const char *errmsg = NULL;
+    PYSDL3_LOCK(st);
+    NET_Address *a = net_address_ptr(st, a_obj, &errmsg);
+    NET_Address *b = a ? net_address_ptr(st, b_obj, &errmsg) : NULL;
+    if (a && b) {
+        order = NET_CompareAddresses(a, b);
+    }
+    PYSDL3_UNLOCK(st);
+    if (errmsg) {
+        PyErr_SetString(PyExc_ValueError, errmsg);
+        return NULL;
+    }
+    return PyLong_FromLong((order > 0) - (order < 0));
+}
+
+PyDoc_STRVAR(net_simulate_resolution_loss_doc,
+             "simulate_resolution_loss(percent: int) -> None\n\n"
+             "Testing aid: make hostname resolution slow or fail at random. percent is\n"
+             "0..100; 0 turns it off. quit() resets it.");
+
+static PyObject *
+net_simulate_resolution_loss(PyObject *module, PyObject *args, PyObject *kwds)
+{
+    ModuleState *st = pysdl3_state_from_module(module);
+    int percent = 0;
+    if (!st || net_parse_percent(args, kwds, "i:simulate_resolution_loss", &percent) < 0) {
+        return NULL;
+    }
+    bool ok = true;
+    char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+    PYSDL3_LOCK(st);
+    /* NET_Init() resets the setting, so initialize before setting it. */
+    if (ensure_net_init_locked(st, errbuf, sizeof errbuf) < 0) {
+        ok = false;
+    } else {
+        NET_SimulateAddressResolutionLoss(percent);
+    }
+    PYSDL3_UNLOCK(st);
+    return pysdl3_check_result(st, ok, errbuf);
+}
+
+/* Fill ready[] for one wait_any() pass; lock held. Returns the number of ready
+   sockets, or -1 with *errmsg set (bad socket) or errbuf filled (SDL error). */
+static int
+net_poll_locked(ModuleState *st, PyObject *sockets, void **handles, char *ready,
+                const char **errmsg, char *errbuf, size_t errbuf_size)
+{
+    const int n = (int)PyTuple_GET_SIZE(sockets);
+    for (int i = 0; i < n; i++) {
+        PyObject *obj = PyTuple_GET_ITEM(sockets, i);
+        if (PyObject_TypeCheck(obj, (PyTypeObject *)st->t_net_server)) {
+            handles[i] = net_server_ptr(st, obj, errmsg);
+        } else if (PyObject_TypeCheck(obj, (PyTypeObject *)st->t_net_stream)) {
+            handles[i] = net_stream_ptr(st, obj, errmsg);
+        } else {
+            handles[i] = net_datagram_ptr(st, obj, errmsg);
+        }
+        if (!handles[i]) {
+            return -1;
+        }
+    }
+    /* SDL only reports how many are ready: ask about all of them first, then
+       about each one to find out which. */
+    SDL_ClearError();
+    int result = NET_WaitUntilInputAvailable(handles, n, 0);
+    int count = 0;
+    for (int i = 0; result > 0 && i < n; i++) {
+        result = NET_WaitUntilInputAvailable(&handles[i], 1, 0);
+        ready[i] = result > 0;
+        count += ready[i];
+        result = result < 0 ? result : 1;
+    }
+    if (result < 0) {
+        pysdl3_capture_error(errbuf, errbuf_size);
+        return -1;
+    }
+    return count;
+}
+
+PyDoc_STRVAR(net_wait_any_doc,
+             "wait_any(sockets, timeout_ms: int = -1) -> list\n\n"
+             "Wait until at least one Server, Stream or DatagramSocket has input (a pending\n"
+             "connection, data or a hangup) and return those that do, in the given order.\n"
+             "Returns [] on timeout or for no sockets. Other threads keep running.");
+
+static PyObject *
+net_wait_any(PyObject *module, PyObject *args, PyObject *kwds)
+{
+    ModuleState *st = pysdl3_state_from_module(module);
+    if (!st) {
+        return NULL;
+    }
+    static char *kwlist[] = {"sockets", "timeout_ms", NULL};
+    PyObject *iterable;
+    int timeout_ms = -1;
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "O|i:wait_any", kwlist, &iterable, &timeout_ms)) {
+        return NULL;
+    }
+    /* A private copy: the caller may change its list while we wait. */
+    PyObject *sockets = PySequence_Tuple(iterable);
+    if (!sockets) {
+        return NULL;
+    }
+    const Py_ssize_t n = PyTuple_GET_SIZE(sockets);
+    if (n > INT_MAX) {
+        Py_DECREF(sockets);
+        PyErr_SetString(PyExc_OverflowError, "too many sockets");
+        return NULL;
+    }
+    for (Py_ssize_t i = 0; i < n; i++) {
+        PyObject *obj = PyTuple_GET_ITEM(sockets, i);
+        if (!PyObject_TypeCheck(obj, (PyTypeObject *)st->t_net_server) &&
+            !PyObject_TypeCheck(obj, (PyTypeObject *)st->t_net_stream) &&
+            !PyObject_TypeCheck(obj, (PyTypeObject *)st->t_net_datagram)) {
+            PyErr_Format(PyExc_TypeError, "expected a Server, Stream or DatagramSocket, not %s",
+                         Py_TYPE(obj)->tp_name);
+            Py_DECREF(sockets);
+            return NULL;
+        }
+    }
+    if (n == 0) {
+        Py_DECREF(sockets);
+        return PyList_New(0);
+    }
+
+    PyObject *result = NULL;
+    void **handles = PyMem_New(void *, n);
+    char *ready = PyMem_New(char, n);
+    if (!handles || !ready) {
+        PyErr_NoMemory();
+        goto done;
+    }
+    const Uint64 deadline = net_deadline(timeout_ms);
+    for (;;) {
+        char errbuf[PYSDL3_ERROR_BUFFER_SIZE];
+        const char *errmsg = NULL;
+        memset(ready, 0, (size_t)n);
+        PYSDL3_LOCK(st);
+        int count = net_poll_locked(st, sockets, handles, ready, &errmsg, errbuf, sizeof errbuf);
+        PYSDL3_UNLOCK(st);
+        if (errmsg) {
+            PyErr_SetString(PyExc_ValueError, errmsg);
+            goto done;
+        }
+        if (count < 0) {
+            pysdl3_raise(st, errbuf);
+            goto done;
+        }
+        if (count > 0 || net_expired(timeout_ms, deadline)) {
+            break;
+        }
+        if (net_wait_pause() < 0) {
+            goto done;
+        }
+    }
+    result = PyList_New(0);
+    for (Py_ssize_t i = 0; result && i < n; i++) {
+        if (ready[i] && PyList_Append(result, PyTuple_GET_ITEM(sockets, i)) < 0) {
+            Py_CLEAR(result);
+        }
+    }
+done:
+    PyMem_Free((void *)handles);
+    PyMem_Free(ready);
+    Py_DECREF(sockets);
+    return result;
+}
+
 #endif /* PYSDL3_HAS_NET */
 
 int
@@ -1402,12 +1841,21 @@ sdl_net_module(PyObject *m)
         PyModule_AddObjectRef(m, "DatagramSocket", st->t_net_datagram) < 0) {
         return -1;
     }
-    static PyMethodDef net_methods[] = {{"resolve_hostname",
-                                         (PyCFunction)(void (*)(void))net_resolve_hostname,
-                                         METH_VARARGS | METH_KEYWORDS, net_resolve_hostname_doc},
-                                        {"connect", (PyCFunction)(void (*)(void))net_connect,
-                                         METH_VARARGS | METH_KEYWORDS, net_connect_doc},
-                                        {NULL, NULL, 0, NULL}};
+    static PyMethodDef net_methods[] = {
+        {"resolve_hostname", (PyCFunction)(void (*)(void))net_resolve_hostname,
+         METH_VARARGS | METH_KEYWORDS, net_resolve_hostname_doc},
+        {"connect", (PyCFunction)(void (*)(void))net_connect, METH_VARARGS | METH_KEYWORDS,
+         net_connect_doc},
+        {"net_get_version", net_get_version, METH_NOARGS, net_get_version_doc},
+        {"net_get_local_addresses", net_get_local_addresses, METH_NOARGS,
+         net_get_local_addresses_doc},
+        {"net_compare_addresses", (PyCFunction)(void (*)(void))net_compare_addresses,
+         METH_VARARGS | METH_KEYWORDS, net_compare_addresses_doc},
+        {"net_simulate_resolution_loss", (PyCFunction)(void (*)(void))net_simulate_resolution_loss,
+         METH_VARARGS | METH_KEYWORDS, net_simulate_resolution_loss_doc},
+        {"net_wait_any", (PyCFunction)(void (*)(void))net_wait_any, METH_VARARGS | METH_KEYWORDS,
+         net_wait_any_doc},
+        {NULL, NULL, 0, NULL}};
     if (PyModule_AddFunctions(m, net_methods) < 0) {
         return -1;
     }

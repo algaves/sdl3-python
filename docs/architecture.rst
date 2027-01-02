@@ -42,6 +42,7 @@ Native sources live in ``src/native/``:
 * ``gpu.c`` — ``sdl3.gpu`` (``Device``, ``CommandBuffer``, passes and resources,
   SDL_gpu)
 * ``shadercross.c`` — optional ``sdl3.shadercross`` bindings
+* ``gfx.c`` — optional ``sdl3.gfx`` bindings (SDL3_gfx)
 * ``module.c`` — module definition and type registration
 
 Satellite Python wrappers live alongside the native package initializer as

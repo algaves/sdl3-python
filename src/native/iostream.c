@@ -81,6 +81,20 @@ iostream_get_open_locked(IOStreamObject *self)
     return self->io;
 }
 
+SDL_IOStream *
+pysdl3_iostream_ptr(ModuleState *st, PyObject *obj, const char **errmsg)
+{
+    if (!PyObject_TypeCheck(obj, (PyTypeObject *)st->t_iostream)) {
+        *errmsg = "expected an IOStream";
+        return NULL;
+    }
+    SDL_IOStream *io = iostream_get_open_locked((IOStreamObject *)obj);
+    if (!io) {
+        *errmsg = "I/O operation on closed stream";
+    }
+    return io;
+}
+
 static PyObject *
 IOStream_new(PyTypeObject *type, PyObject *Py_UNUSED(args), PyObject *Py_UNUSED(kwds))
 {

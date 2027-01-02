@@ -4,6 +4,35 @@ All notable changes to `sdl3-python` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2027a1] - Unreleased
+
+### Added
+- `sdl3.ui` native file dialogs (`open_file_dialog`, `save_file_dialog`, `open_folder_dialog` and awaitable `*_async` variants) (#50).
+- `sdl3.ui` system tray: `Tray`, `TrayMenu` and `TrayEntry` (#51).
+- `sdl3.Palette`, `Surface.palette`, `Surface.convert`, `get_pixel_format_details`, `get_pixel_format_name` and more `PIXELFORMAT_*` constants (#52).
+- `sdl3.get_revision` and Android helpers in `sdl3.system` (#53).
+- Optional `sdl3.sound` (`-DPYSDL3_WITH_SOUND=ON`, off by default): decodes WAV, AIFF, AU, VOC, FLAC, Ogg Vorbis, MP3 and tracker modules to PCM (#54).
+- Optional `sdl3.gfx` (`-DPYSDL3_WITH_GFX=ON`, off by default, on the community port SDL3_gfx): shapes, polygons, Bezier curves, thick and antialiased lines, `rotozoom` and `FPSManager` (#55).
+- `sdl3.rect.Color`, `FColor` and `Vertex`; geometry and color arguments accept objects, tuples, lists and dicts, including `fill_rect(rect)`, `draw_point(point)`, `draw_line(start, end)` and `clear(color)` (#56).
+- `sdl3.image`: `load_bytes`, `load_io`, `load_texture_bytes`, `load_texture_io`, `load_animation`, `save_jpg`, `save_webp` (#57).
+- `sdl3.ttf`: solid, shaded, blended and LCD modes, wrapped text, background color, `Font.from_bytes` / `from_io`, metrics, outline, kerning and hinting (#58).
+- `sdl3.input`: pressed/held/released keyboard and mouse helper; `Event.xrel`, `yrel` and `repeat` (#59).
+- `sdl3.timer.Clock` (alias `FPSManager`) (#60).
+- `sdl3.net`: `wait_any`, `pending_writes`, `wait_drained`, local addresses, version, address comparison and packet loss simulation (#61).
+- `Texture` properties, `update` and `lock`; `Renderer.draw_texture_rotated`; `SCALEMODE_*` and `FLIP_*` constants (#62).
+
+### Changed
+- `Renderer.viewport`, `clip_rect`, `draw_color`, `scale`, `Window.position` and the display bounds return tuple subclasses with named fields; they still compare equal to tuples (#56).
+- A `gpu.ColorTargetInfo.clear_color` of the wrong length raises `ValueError` instead of `TypeError`, and alpha is optional (#56).
+- `image.load_texture` with a non-`Renderer` raises `TypeError`, and `image.save_png` on a closed `Surface` raises `ValueError` (#63).
+- Loading an image whose codec is not built raises `SdlError` naming the build option (#57).
+- `ui.tray_supported()` returns `False` with the dummy video driver.
+- The event functions and `app.run` run dialog and tray callbacks, and raise `SdlError` if a dialog failed.
+
+### Fixed
+- `quit()` now closes open fonts instead of leaking them.
+- Corrupt GIF files no longer crash the interpreter in the `sdl3.image` loaders.
+
 ## [2027a0] - 2027-01-01
 
 ### Added
